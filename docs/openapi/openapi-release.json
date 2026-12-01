@@ -1,7 +1,7 @@
 {
   "openapi": "3.0.3",
   "info": {
-    "title": "项目制品、发布与节点证据",
+    "title": "项目制品、发布、节点证据与发布溯源",
     "version": "1.0.0"
   },
   "security": [
@@ -856,6 +856,70 @@
           }
         }
       }
+    },
+    "/api/projects/{projectId}/releases/{releaseId}/provenance": {
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "releaseId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getReleaseProvenance",
+        "summary": "读取一次发布的只读溯源：制品、测试作业、节点回执与已确认的合并运行（若存在）",
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/ReleaseProvenance"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "认证失败"
+          },
+          "403": {
+            "description": "范围或角色不允许操作"
+          },
+          "404": {
+            "description": "发布不存在"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1166,6 +1230,122 @@
           "sha256",
           "status",
           "evidence"
+        ]
+      },
+      "ReleaseProvenance": {
+        "type": "object",
+        "description": "发布溯源。不存在的合并证明为 null，不为历史发布回填虚构字段。",
+        "properties": {
+          "releaseId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "nodeReceipts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "serverId": {
+                  "type": "integer",
+                  "format": "int64"
+                },
+                "status": {
+                  "type": "string"
+                },
+                "evidence": {
+                  "type": "string",
+                  "nullable": true
+                }
+              },
+              "required": [
+                "serverId",
+                "status"
+              ]
+            }
+          },
+          "artifactId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "artifactSha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "producerJobId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "sourceNodeId": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "checkoutSha": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{40}$",
+            "nullable": true
+          },
+          "snapshotId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "repositoryId": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "pullNumber": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "mergeSha": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{40}$",
+            "nullable": true
+          },
+          "taskId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true
+          },
+          "testStatus": {
+            "type": "string",
+            "nullable": true
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "merge_build",
+              "node_build_without_merge_run",
+              "manual_upload_missing_node_origin"
+            ]
+          },
+          "signatureEvidence": {
+            "type": "string",
+            "nullable": true
+          },
+          "probeEvidence": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "releaseId",
+          "environment",
+          "service",
+          "nodeReceipts",
+          "artifactId",
+          "artifactSha256",
+          "source"
         ]
       }
     }

@@ -35,11 +35,17 @@ public class RepositoryService {
     private final ObjectMapper json;
     private final org.springframework.transaction.support.TransactionTemplate tx;
     private ObjectProvider<SourceSyncService> sourceSyncs;
+    private ObjectProvider<MergeBuildService> mergeBuilds;
 
     /** 延迟注入，避免与 SourceSyncService 的构造循环；单测可在装配后显式挂上。 */
     @Autowired
     void attachSourceSyncs(ObjectProvider<SourceSyncService> sourceSyncs) {
         this.sourceSyncs = sourceSyncs;
+    }
+
+    @Autowired
+    void attachMergeBuilds(ObjectProvider<MergeBuildService> mergeBuilds) {
+        this.mergeBuilds = mergeBuilds;
     }
 
     public List<Repository> list(long project) {
@@ -207,6 +213,12 @@ public class RepositoryService {
                     UPDATE project_github_pulls SET pr_state=?,remote_updated=? WHERE remote_id=? AND pr_number=?
                     AND remote_updated<=? AND pr_state<>'merged'
                     """,state,updated,id,p.path("number").asLong(),updated);
+            if ("merged".equals(state) && mergeBuilds != null) {
+                var merge = mergeBuilds.getIfAvailable();
+                if (merge != null) {
+                    merge.onMergedPull(delivery, data);
+                }
+            }
         }
         if ("installation_repositories".equals(type) && "removed".equals(action)) {
             for (var removed:data.path("repositories_removed")) revoke(removed.path("id").asLong());

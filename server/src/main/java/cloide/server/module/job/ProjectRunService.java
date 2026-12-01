@@ -3,6 +3,7 @@ package cloide.server.module.job;
 import cloide.server.common.BusinessException;
 import cloide.server.common.ErrorCode;
 import cloide.server.module.project.service.ProjectAccess;
+import cloide.server.module.repository.MergeBuildService;
 import cloide.server.module.repository.SourceBaselineService;
 import java.time.Clock;
 import java.time.Duration;
@@ -16,6 +17,7 @@ import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +30,12 @@ public class ProjectRunService {
     private final SourceBaselineService baselines;
     private final Clock clock;
     private final ObjectProvider<RunWakeupEvents> wakeups;
+    private ObjectProvider<MergeBuildService> mergeBuilds;
+
+    @Autowired
+    public void attachMergeBuilds(ObjectProvider<MergeBuildService> mergeBuilds) {
+        this.mergeBuilds = mergeBuilds;
+    }
 
     @Transactional
     public ProjectRun create(long projectId, long userId, RunRequest request) {
@@ -42,6 +50,32 @@ public class ProjectRunService {
         if (run.serverId() != materialized.serverId() || !run.repository().equals(materialized.repository())
                 || !run.commitSha().equals(materialized.commitSha())
                 || !Objects.equals(run.snapshotId(), materialized.snapshotId())) {
+            throw new BusinessException(ErrorCode.RESOURCE_CONFLICT);
+        }
+        if (newId.equals(run.jobId())) {
+            wakeups.ifAvailable(events -> events.enqueue(run));
+        }
+        return run;
+    }
+
+    /**
+     * 由已校验的合并调度以执行人身份创建作业，不依赖当前 HTTP 登录会话。
+     * 调用方须先确认 canRun，并给出已解析的仓库名、提交和可选快照 ID。
+     */
+    @Transactional(noRollbackFor = BusinessException.class)
+    public ProjectRun createForExecutor(long projectId, long executorId, RunRequest request) {
+        if (!access.canRun(executorId, projectId, request.serverId())) {
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
+        if (request.repository() == null || request.commitSha() == null || request.requestId() == null) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST_PARAMETER);
+        }
+        String newId = UUID.randomUUID().toString();
+        ProjectRun run = store.insertOrRead(newId, projectId, executorId, request,
+                LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
+        if (run.serverId() != request.serverId() || !run.repository().equals(request.repository())
+                || !run.commitSha().equals(request.commitSha())
+                || !Objects.equals(run.snapshotId(), request.snapshotId())) {
             throw new BusinessException(ErrorCode.RESOURCE_CONFLICT);
         }
         if (newId.equals(run.jobId())) {
@@ -136,6 +170,7 @@ public class ProjectRunService {
     @Scheduled(fixedDelay=30000)
     public void expireStaleRuns() {
         store.expireStale(LocalDateTime.ofInstant(clock.instant().minus(Duration.ofMinutes(35)), ZoneOffset.UTC));
+        notifyMergeBuilds(null, null, null);
     }
 
     @Transactional
@@ -148,6 +183,7 @@ public class ProjectRunService {
         if (run.status().equals("uncertain")) {
             // 服务端超时兜底标记的 uncertain 允许被节点真实回执覆盖核实（含 uncertain 回执补全明细）。
             store.complete(jobId, status, exitCode, output);
+            notifyMergeBuilds(run.projectId(), jobId, status);
             return;
         }
         if (ProjectRun.TERMINAL.contains(run.status())) {
@@ -161,5 +197,21 @@ public class ProjectRunService {
             throw new BusinessException(ErrorCode.RESOURCE_CONFLICT);
         }
         store.complete(jobId, status, exitCode, output);
+        notifyMergeBuilds(run.projectId(), jobId, status);
+    }
+
+    private void notifyMergeBuilds(Long projectId, String jobId, String status) {
+        if (mergeBuilds == null) {
+            return;
+        }
+        MergeBuildService merge = mergeBuilds.getIfAvailable();
+        if (merge == null) {
+            return;
+        }
+        if (projectId != null && jobId != null) {
+            merge.refreshJobStatus(projectId, jobId, status);
+        } else {
+            merge.syncTerminalJobs();
+        }
     }
 }
