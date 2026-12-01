@@ -57,6 +57,14 @@
 | V48 | node_job_capabilities | 最近资源快照、工具链与按项目登记的仓库 |
 | V49 | 项目告警归属与处置 | 保留发生时的项目，关联后续发布或编码任务 |
 | V50 | project_artifacts.source_node_id | 标识实际构建并上传的节点，人工上传为空 |
+| V51 | project_repository_bindings、repository_source_policies、source_snapshots、repository_idempotent_requests | 绑定代次历史（解绑软删、重绑递增）、按仓库的来源策略、不可变提交快照与请求幂等账本 |
+| V52 | project_runs 扫描索引 | 超时作业巡检按状态与时间取行 |
+| V53 | source_syncs、source_sync_grants | 节点源码同步状态与短期下载授权（仅存摘要），撤权时取消未终态同步 |
+| V54–V56 | project_runs、project_coding_tasks、workspaces 的快照列与 workspace_baseline_requests | 作业、编码任务与工作区引用同一快照；历史行为空，不回填 |
+| V57 | project_middleware_instances、project_middleware_operations | 中间件备份/恢复操作账本，丢回执按原操作 ID 对账 |
+| V58 | project_merge_build_policies、project_merge_runs | 合并后重测策略历史与按 PR、代次、策略版本唯一的合并运行 |
+| V59 | project_repository_bindings 的入口来源列 | 每个绑定代次记模板新建或导入、模板全名与创建幂等键；V59 前的代次为空 |
+| V60 | project_acceptance_records | 需求级企业签收：以合并运行为锚点，签收时冻结证据 JSON 与 SHA-256，之后不可改 |
 
 ## 3. 关键约束与幂等
 
