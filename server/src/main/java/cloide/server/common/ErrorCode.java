@@ -21,6 +21,8 @@ public enum ErrorCode {
     // 同一错误码也覆盖「状态行尚无令牌密文」的防御性拒绝（fail-closed）。
     AUTH_BOOTSTRAP_TOKEN_INVALID(40311, "bootstrap token invalid", HttpStatus.FORBIDDEN),
     TERMINAL_ACCESS_DENIED(40302, "terminal access denied", HttpStatus.FORBIDDEN),
+    // A5 企业签收：登记人不能签收自己登记的记录（职责分离）。
+    ACCEPTANCE_SELF_SIGN_OFF(40303, "acceptance sign-off requires a reviewer other than the recorder", HttpStatus.FORBIDDEN),
     RESOURCE_NOT_FOUND(40400, "resource not found", HttpStatus.NOT_FOUND),
     TERMINAL_SESSION_NOT_FOUND(40403, "terminal session not found", HttpStatus.NOT_FOUND),
     RESOURCE_CONFLICT(40900, "resource conflict", HttpStatus.CONFLICT),
@@ -75,6 +77,8 @@ public enum ErrorCode {
     WORKSPACE_BASELINE_BLOCKED(40913, "workspace baseline cannot be changed in the current state", HttpStatus.CONFLICT),
     // B2 中间件作业：目标节点未上报 middleware.ops.v1 能力（需升级 Agent 或在清单中登记实例）。
     MIDDLEWARE_CAPABILITY_MISSING(40914, "target node does not support middleware.ops.v1", HttpStatus.CONFLICT),
+    // A5 企业签收：合并 SHA、成功测试作业或对应制品等阻塞证据缺失时不能签为通过。
+    ACCEPTANCE_EVIDENCE_INCOMPLETE(40915, "acceptance evidence is incomplete", HttpStatus.CONFLICT),
     COMMAND_EXECUTION_TIMEOUT(50402, "command execution timeout", HttpStatus.GATEWAY_TIMEOUT);
 
     private final int code;
