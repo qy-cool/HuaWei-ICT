@@ -17,10 +17,11 @@ public class CodingController {
     private final CodingService service;
 
     public record Create(@NotNull UUID requestId, @Positive long serverId,
-            @NotNull @Pattern(regexp="[A-Za-z0-9][A-Za-z0-9._-]{0,63}") String repository,
-            @NotNull @Pattern(regexp="[0-9a-f]{40}") String baseSha,
+            @Pattern(regexp="[A-Za-z0-9][A-Za-z0-9._-]{0,63}") String repository,
+            @Pattern(regexp="[0-9a-f]{40}") String baseSha,
             @NotBlank @Size(max=8000) String prompt,
-            @Pattern(regexp="build|guarded|yolo") String mode, boolean plan) {}
+            @Pattern(regexp="build|guarded|yolo") String mode, boolean plan,
+            @Pattern(regexp="[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}") String snapshotId) {}
     public record Decision(@NotNull UUID approvalId, @NotNull Boolean allow) {}
 
     @PostMapping

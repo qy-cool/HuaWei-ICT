@@ -7,6 +7,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import cloide.server.common.GlobalExceptionHandler;
 import cloide.server.module.project.service.ProjectAccess;
 import cloide.server.module.project.service.ProjectService;
+import cloide.server.module.repository.SourceBaselineService;
+import cloide.server.module.repository.SourceSyncStore;
 import cloide.server.module.workspace.controller.WorkspaceController;
 import cloide.server.module.workspace.controller.WorkspaceGatewayController;
 import cloide.server.module.workspace.service.WorkspaceService;
@@ -47,7 +49,7 @@ class WorkspaceGatewayTests {
 
     @Configuration
     @EnableTransactionManagement
-    @Import({ProjectAccess.class, ProjectService.class, WorkspaceService.class, WorkspaceController.class, WorkspaceGatewayController.class})
+    @Import({ProjectAccess.class, ProjectService.class, WorkspaceService.class, WorkspaceController.class, WorkspaceGatewayController.class, SourceBaselineService.class, SourceSyncStore.class})
     static class Config {
         @Bean(destroyMethod = "shutdown")
         EmbeddedDatabase dataSource() {
@@ -58,7 +60,11 @@ class WorkspaceGatewayTests {
             jdbc.execute("CREATE TABLE servers(id BIGINT PRIMARY KEY, deleted INT)");
             new ResourceDatabasePopulator(new ClassPathResource("db/migration/V38__project_members_environments_and_nodes.sql"),
                     new ClassPathResource("db/migration/V41__browser_workspaces.sql"),
-                    new ClassPathResource("db/migration/V46__workspace_runtime.sql")).execute(db);
+                    new ClassPathResource("db/migration/V46__workspace_runtime.sql"),
+                    new ClassPathResource("db/migration/V44__project_github_repositories.sql"),
+                    new ClassPathResource("db/migration/V51__repository_source_identity.sql"),
+                    new ClassPathResource("db/migration/V53__source_syncs.sql"),
+                    new ClassPathResource("db/migration/V56__workspace_snapshot_baselines.sql")).execute(db);
             return db;
         }
         @Bean JdbcTemplate jdbcTemplate(DataSource db) { return new JdbcTemplate(db); }
@@ -157,7 +163,8 @@ class WorkspaceGatewayTests {
     @Test void restoredControllerOnlyObservesAnOldRunningRequest() {
         jdbc.update("UPDATE workspaces SET managed=TRUE,desired_state='running' WHERE id=?",id);
         long node=jdbc.queryForObject("SELECT server_id FROM workspaces WHERE id=?",Long.class,id);
-        var restored=new WorkspaceService(jdbc,access,Clock.systemUTC(),"ide.example.test",CONSOLE,KEY,true);
+        var restored=new WorkspaceService(jdbc,access,Clock.systemUTC(),"ide.example.test",CONSOLE,KEY,true,
+                new SourceBaselineService(jdbc,access,new SourceSyncStore(jdbc)));
         assertThat(restored.runtime(node,id).desired()).isEqualTo("observe");
         restored.observe(node,id,1,"sleeping");
         org.junit.jupiter.api.Assertions.assertThrows(cloide.server.common.BusinessException.class,

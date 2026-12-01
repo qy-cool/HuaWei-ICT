@@ -16,22 +16,23 @@ import org.springframework.stereotype.Repository;
 class ProjectRunStore {
     private final JdbcTemplate jdbc;
     private static final String COLUMNS = """
-            SELECT job_id, project_id, server_id, created_by, repository, commit_sha,
+            SELECT job_id, project_id, server_id, created_by, repository, commit_sha, snapshot_id,
                    status, exit_code, output, created_at FROM project_runs
             """;
     private static final RowMapper<ProjectRun> ROW = (rs, row) -> new ProjectRun(
             rs.getString("job_id"), rs.getLong("project_id"), rs.getLong("server_id"),
             rs.getLong("created_by"), rs.getString("repository"), rs.getString("commit_sha"),
+            rs.getString("snapshot_id"),
             rs.getString("status"), rs.getObject("exit_code", Integer.class), rs.getString("output"),
             rs.getObject("created_at", LocalDateTime.class).atOffset(ZoneOffset.UTC));
 
     ProjectRun insertOrRead(String jobId, long projectId, long operatorId, RunRequest request, LocalDateTime now) {
         jdbc.update("""
                 INSERT INTO project_runs
-                  (job_id, request_id, project_id, created_by, server_id, repository, commit_sha, status, created_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', ?) ON DUPLICATE KEY UPDATE id = id
+                  (job_id, request_id, project_id, created_by, server_id, repository, commit_sha, snapshot_id, status, created_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'queued', ?) ON DUPLICATE KEY UPDATE id = id
                 """, jobId, request.requestId().toString(), projectId, operatorId, request.serverId(),
-                request.repository(), request.commitSha(), now);
+                request.repository(), request.commitSha(), request.snapshotId(), now);
         return jdbc.queryForObject(COLUMNS + " WHERE project_id = ? AND created_by = ? AND request_id = ? FOR UPDATE",
                 ROW, projectId, operatorId, request.requestId().toString());
     }

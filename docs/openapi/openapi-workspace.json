@@ -571,6 +571,137 @@
           }
         }
       }
+    },
+    "/api/projects/{projectId}/workspaces/{id}/baseline": {
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "retargetWorkspaceBaseline",
+        "summary": "将已有工作区显式切换到新的已同步快照",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BaselineRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已切换或幂等返回原结果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Workspace"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份无效"
+          },
+          "403": {
+            "description": "不是工作区所有者或项目管理员，或节点不可执行"
+          },
+          "404": {
+            "description": "工作区或快照不可见"
+          },
+          "409": {
+            "description": "代次不匹配、工作树不干净或未上报（40913），快照来源或同步未就绪（40910/40911/40912），或幂等键冲突"
+          }
+        }
+      }
+    },
+    "/api/workspace-agent/{id}/working-tree": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "serverId",
+          "in": "query",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "reportWorkspaceWorkingTree",
+        "summary": "节点上报当前代次工作区工作树状态，供换基线检查",
+        "security": [
+          {
+            "nodeToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkingTreeReport"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已记录该代次工作树状态"
+          },
+          "401": {
+            "description": "节点凭据无效"
+          },
+          "404": {
+            "description": "工作区不属于该节点"
+          },
+          "409": {
+            "description": "上报代次与当前运行代次不一致"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -660,6 +791,30 @@
           "observedAt": {
             "type": "integer",
             "format": "int64"
+          },
+          "snapshotId": {
+            "description": "当前基线快照；未绑定为 null。",
+            "nullable": true,
+            "type": "string",
+            "format": "uuid"
+          },
+          "commitSha": {
+            "description": "当前基线提交；未绑定为 null。",
+            "nullable": true,
+            "type": "string",
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "repositoryId": {
+            "description": "当前基线对应的 GitHub remote_id；未绑定为 null。",
+            "nullable": true,
+            "type": "integer",
+            "format": "int64"
+          },
+          "bindingGeneration": {
+            "description": "绑定快照时的仓库绑定代次；未绑定为 null。",
+            "nullable": true,
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -693,6 +848,11 @@
             "type": "boolean",
             "default": false,
             "description": "启用固定节点的实际生命周期回执"
+          },
+          "snapshotId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "可选。为新建工作区绑定已同步到目标节点的 A1 快照，仅填充空卷。"
           }
         }
       },
@@ -715,6 +875,67 @@
           "expiresAt": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "BaselineRequest": {
+        "type": "object",
+        "required": [
+          "requestId",
+          "expectedGeneration",
+          "snapshotId"
+        ],
+        "description": "将已有工作区切换到新的已同步快照。expectedGeneration 须等于当前 runtime 代次。",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedGeneration": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "snapshotId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "WorkingTreeReport": {
+        "type": "object",
+        "required": [
+          "generation",
+          "headSha",
+          "clean",
+          "untrackedCount"
+        ],
+        "properties": {
+          "generation": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "headSha": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "clean": {
+            "type": "boolean",
+            "description": "工作区无未提交修改"
+          },
+          "untrackedCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "dirtyPaths": {
+            "type": "array",
+            "maxItems": 32,
+            "items": {
+              "type": "string",
+              "maxLength": 256
+            },
+            "description": "有界的脏或未跟踪路径摘要，供冲突响应展示"
           }
         }
       }
