@@ -150,6 +150,12 @@ public class MiddlewareService {
             return Optional.empty();
         }
         MiddlewareOperation row = next.get();
+        if ("queued".equals(row.status()) && !access.canRun(row.actorId(), row.projectId(), serverId)) {
+            // 与测试作业一致：尚未下发的操作在发起人失去执行权（撤权、降级、节点转出 dev/test）后直接取消，
+            // 已被节点接收的操作仍按原 ID 重投，由节点账本去重并回报真实结果。
+            store.complete(row.operationId(), "cancelled", null, "actor_revoked", now());
+            return Optional.empty();
+        }
         MiddlewareInstance instance = store.requireInstance(row.projectId(), row.instanceId());
         Map<String, Object> payload = new java.util.LinkedHashMap<>();
         payload.put("operation_id", row.operationId());

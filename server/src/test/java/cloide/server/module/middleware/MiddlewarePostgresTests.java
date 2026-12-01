@@ -165,6 +165,18 @@ class MiddlewarePostgresTests {
         return evidence;
     }
 
+    @Test
+    void queuedOperationIsCancelledWhenTheRequesterLosesRunPermission() {
+        var created = middleware.create(PROJECT, UUID.randomUUID(), instanceId, "backup", "logical",
+                "/mnt/backup/orders-pg-002", null, null, null, null);
+        jdbc.update("UPDATE project_members SET member_role='viewer' WHERE project_id=50 AND user_id=2");
+        assertTrue(tx.execute(s -> middleware.next(NODE)).isEmpty());
+        var row = middleware.read(PROJECT, created.operationId());
+        assertEquals("cancelled", row.status());
+        assertEquals("actor_revoked", row.lastError());
+        assertNull(row.outcome());
+    }
+
     private void login(long id) {
         String role = id == 1 ? "admin" : "user";
         var principal = new AuthenticatedUser(id, "user-" + id, role, "approved", null, null);
