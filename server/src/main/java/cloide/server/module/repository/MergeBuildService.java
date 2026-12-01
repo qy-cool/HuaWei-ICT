@@ -292,9 +292,11 @@ public class MergeBuildService {
                     SET job_id=?, snapshot_id=?, status='dispatched', updated_at=?
                     WHERE id=? AND job_id IS NULL
                     """, job.jobId(), snapshot, now(), runId);
-        } catch (RuntimeException e) {
+        } catch (BusinessException e) {
+            // 只吸收写库前的业务拒绝（如执行人刚失去权限）；createForExecutor 对此不标记回滚，
+            // 暂停记录能随 webhook 事务提交。数据库等其他异常照常上抛，由 GitHub 重投。
             jdbc.update("UPDATE project_merge_runs SET last_error=?, status='paused', updated_at=? WHERE id=? AND job_id IS NULL",
-                    clip(e.getMessage()), now(), runId);
+                    clip(e.getErrorCode().name().toLowerCase(java.util.Locale.ROOT)), now(), runId);
         }
     }
 

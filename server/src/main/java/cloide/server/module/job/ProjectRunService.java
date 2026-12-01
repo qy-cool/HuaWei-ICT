@@ -62,7 +62,7 @@ public class ProjectRunService {
      * 由已校验的合并调度以执行人身份创建作业，不依赖当前 HTTP 登录会话。
      * 调用方须先确认 canRun，并给出已解析的仓库名、提交和可选快照 ID。
      */
-    @Transactional
+    @Transactional(noRollbackFor = BusinessException.class)
     public ProjectRun createForExecutor(long projectId, long executorId, RunRequest request) {
         if (!access.canRun(executorId, projectId, request.serverId())) {
             throw new BusinessException(ErrorCode.FORBIDDEN);

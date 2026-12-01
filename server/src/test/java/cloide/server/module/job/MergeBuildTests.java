@@ -235,4 +235,16 @@ class MergeBuildTests {
         assertEquals("orders", runs.read(PROJECT, run().jobId()).repository());
         assertEquals(SHA, runs.read(PROJECT, run().jobId()).commitSha());
     }
+
+    @Test
+    void executorLosingRunPermissionBeforeDispatchPausesWithoutAJob() throws Exception {
+        enable();
+        // 登记时仍可执行，派发前一刻失去权限：记录暂停原因，不创建作业。
+        when(access.canRun(EXECUTOR, PROJECT, NODE)).thenReturn(true, false);
+        merged(UUID.randomUUID(), SHA);
+        assertEquals("paused", run().status());
+        assertEquals("forbidden", run().lastError());
+        assertNull(run().jobId());
+        assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM project_runs", Integer.class));
+    }
 }
