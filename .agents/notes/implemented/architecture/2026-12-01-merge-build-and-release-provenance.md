@@ -22,7 +22,7 @@
 
 溯源接口不在 `/environments/{environment}/releases` 之下，避免和环境列表或发布动作混淆。`source` 为 `merge_build`、`node_build_without_merge_run` 或 `manual_upload_missing_node_origin`。`taskId` 仅在账本将来有编码任务关联时填写，当前实现保持为 null，不为了「看起来完整」去猜测。
 
-Flyway 使用 **V58**。A3 未合并分支占用 V54–V56，未合并的 B2 预占 V57，本包不修改这些已有脚本。
+Flyway 使用 **V58**。A3 使用 V54–V56，B2 使用 V57（二者均已于 2026-12-01 合入 preview），本包不修改这些已有脚本。
 
 ### 正确做法
 
