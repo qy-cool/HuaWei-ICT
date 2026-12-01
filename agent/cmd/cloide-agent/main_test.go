@@ -12,6 +12,7 @@ import (
 
 	"cloide/agent/internal/collector"
 	"cloide/agent/internal/config"
+	"cloide/agent/internal/middleware"
 	"cloide/agent/internal/syncs"
 	"cloide/agent/internal/wsclient"
 )
@@ -38,7 +39,7 @@ func TestSourceSyncDispatchReachesExecutor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handle := nodeMessageHandler(nil, nil, nil, manager, logger)
+	handle := nodeMessageHandler(nil, nil, nil, manager, nil, logger)
 	handle(context.Background(), wsclient.AgentMessage{Type: "source.sync", Payload: payload})
 	select {
 	case got := <-executed:
@@ -47,6 +48,40 @@ func TestSourceSyncDispatchReachesExecutor(t *testing.T) {
 		}
 	case <-time.After(2 * time.Second):
 		t.Fatal("source.sync dispatch did not reach the executor")
+	}
+}
+
+func TestMiddlewareDispatchReachesExecutor(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	executed := make(chan middleware.Request, 1)
+	run := func(_ context.Context, req middleware.Request) middleware.Result {
+		executed <- req
+		return middleware.Result{ID: req.ID, Status: "succeeded", Output: "ok"}
+	}
+	manager, err := middleware.Open(context.Background(), t.TempDir(), "wss://control.example", 2, run,
+		func(context.Context, string, any) error { return nil }, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+	want := middleware.Request{
+		ID: "00000000-0000-4000-8000-000000000003", Project: 50, Action: "backup", Kind: "postgres",
+		Mode: "logical", InstancePath: "/srv/cloide/orders-pg", ArchivePath: "/mnt/backup/pg",
+		Deadline: time.Now().Add(time.Minute).UTC().Format(time.RFC3339),
+	}
+	payload, err := json.Marshal(want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handle := nodeMessageHandler(nil, nil, nil, nil, manager, logger)
+	handle(context.Background(), wsclient.AgentMessage{Type: "middleware.execute", Payload: payload})
+	select {
+	case got := <-executed:
+		if got != want {
+			t.Fatalf("executed request = %+v, want %+v", got, want)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("middleware.execute dispatch did not reach the executor")
 	}
 }
 

@@ -44,6 +44,15 @@ public final class AgentWebSocketSession {
         return sourceSyncProtocol;
     }
 
+    // 中间件备份恢复独立协商：只有发送过 middleware.ready 的会话才会收到派发。
+    private volatile boolean middlewareProtocol;
+    public void enableMiddlewareOps() {
+        middlewareProtocol = true;
+    }
+    public boolean supportsMiddlewareOps() {
+        return middlewareProtocol;
+    }
+
     /** 创建未认证的 WebSocket 会话包装。 */
     public AgentWebSocketSession(WebSocketSession socketSession, Clock clock) {
         this.socketSession = socketSession;

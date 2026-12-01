@@ -1,0 +1,601 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "项目中间件备份与恢复 API",
+    "version": "1.0.0",
+    "description": "把节点已有的中间件备份/恢复工具接到中控。备份成功返回 backup_created（备份已生成），恢复成功返回 restored_verified（已恢复并核验）。作业走独立于 job.execute v1 的可对账协议。"
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/api/projects/{projectId}/middleware/instances": {
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "listMiddlewareInstances",
+        "summary": "列出项目已登记的中间件实例",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/MiddlewareInstance"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份无效"
+          },
+          "403": {
+            "description": "权限不足"
+          },
+          "404": {
+            "description": "项目不可见"
+          }
+        }
+      },
+      "post": {
+        "operationId": "registerMiddlewareInstance",
+        "summary": "登记节点上已存在的中间件实例目录",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InstanceRegistration"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已登记",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/MiddlewareInstance"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份无效"
+          },
+          "403": {
+            "description": "权限不足或节点不可执行"
+          },
+          "404": {
+            "description": "项目或节点不可见"
+          },
+          "409": {
+            "description": "同名实例已存在"
+          }
+        }
+      }
+    },
+    "/api/projects/{projectId}/middleware/operations": {
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "listMiddlewareOperations",
+        "summary": "列出项目最近的备份与恢复作业",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/MiddlewareOperation"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份无效"
+          },
+          "403": {
+            "description": "权限不足"
+          },
+          "404": {
+            "description": "项目不可见"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createMiddlewareOperation",
+        "summary": "发起备份或恢复。同一 requestId 参数一致则幂等返回原作业。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OperationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已登记或幂等返回",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/MiddlewareOperation"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份无效"
+          },
+          "403": {
+            "description": "权限不足或节点不可执行"
+          },
+          "404": {
+            "description": "项目、实例或节点不可见"
+          },
+          "409": {
+            "description": "幂等键冲突，或目标节点未声明 middleware.ops.v1（40914）"
+          }
+        }
+      }
+    },
+    "/api/projects/{projectId}/middleware/operations/{operationId}": {
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "operationId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getMiddlewareOperation",
+        "summary": "读取一次备份或恢复作业，成功时含 outcome 与核验证据",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/MiddlewareOperation"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份无效"
+          },
+          "403": {
+            "description": "权限不足"
+          },
+          "404": {
+            "description": "作业不可见"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "InstanceRegistration": {
+        "type": "object",
+        "required": [
+          "name",
+          "serverId",
+          "kind",
+          "instancePath"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "serverId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "postgres",
+              "redis-persistent",
+              "redis-cache",
+              "rabbitmq"
+            ]
+          },
+          "instancePath": {
+            "type": "string",
+            "description": "节点上已有实例目录的绝对路径",
+            "minLength": 2,
+            "maxLength": 512
+          },
+          "vaultPath": {
+            "type": "string",
+            "nullable": true,
+            "description": "PostgreSQL PITR 归档目录，可选",
+            "maxLength": 512
+          }
+        }
+      },
+      "MiddlewareInstance": {
+        "type": "object",
+        "required": [
+          "id",
+          "projectId",
+          "serverId",
+          "name",
+          "kind",
+          "instancePath",
+          "createdBy",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "projectId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "serverId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "postgres",
+              "redis-persistent",
+              "redis-cache",
+              "rabbitmq"
+            ]
+          },
+          "instancePath": {
+            "type": "string"
+          },
+          "vaultPath": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdBy": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        }
+      },
+      "OperationRequest": {
+        "type": "object",
+        "required": [
+          "requestId",
+          "instanceId",
+          "action",
+          "archivePath"
+        ],
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "instanceId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "backup",
+              "restore"
+            ]
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "logical",
+              "pitr"
+            ],
+            "description": "默认 logical。pitr 仅用于 postgres。"
+          },
+          "archivePath": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 512,
+            "description": "备份目标或恢复所用备份/WAL 归档目录"
+          },
+          "targetPath": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 512,
+            "description": "恢复到新的空目录，不得覆盖源实例"
+          },
+          "pointLabel": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100,
+            "description": "PITR 备份时可创建的命名恢复点标签"
+          },
+          "baseId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 64,
+            "description": "PITR 恢复使用的基础备份 ID"
+          },
+          "pointName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 128,
+            "description": "PITR 恢复使用的命名恢复点"
+          }
+        }
+      },
+      "MiddlewareOperation": {
+        "type": "object",
+        "required": [
+          "operationId",
+          "requestId",
+          "projectId",
+          "serverId",
+          "instanceId",
+          "actorId",
+          "action",
+          "kind",
+          "mode",
+          "archivePath",
+          "status",
+          "createdAt",
+          "deadline"
+        ],
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "serverId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "instanceId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "actorId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "backup",
+              "restore"
+            ]
+          },
+          "kind": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "logical",
+              "pitr"
+            ]
+          },
+          "archivePath": {
+            "type": "string"
+          },
+          "targetPath": {
+            "type": "string",
+            "nullable": true
+          },
+          "pointLabel": {
+            "type": "string",
+            "nullable": true
+          },
+          "baseId": {
+            "type": "string",
+            "nullable": true
+          },
+          "pointName": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "accepted",
+              "succeeded",
+              "failed",
+              "cancelled",
+              "uncertain"
+            ]
+          },
+          "outcome": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "backup_created",
+              "restored_verified"
+            ],
+            "description": "backup_created 表示备份已生成；restored_verified 表示已恢复并核验。"
+          },
+          "outcomeMessage": {
+            "type": "string",
+            "nullable": true
+          },
+          "evidence": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": true,
+            "description": "节点回执中的核验证据。PostgreSQL PITR 含源/目标订单与源库可写证明；Redis 含键与 TTL；RabbitMQ 分拓扑与消息 ID。"
+          },
+          "lastError": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "deadline": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "acceptedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "finishedAt": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      }
+    }
+  }
+}
