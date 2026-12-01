@@ -112,7 +112,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         return (HttpMethod.GET.matches(request.getMethod())
                 && ("/api/health".equals(path) || "/api/ready".equals(path)))
                 || (HttpMethod.POST.matches(request.getMethod())
-                && ("/api/auth/register".equals(path) || "/api/auth/login".equals(path)));
+                && ("/api/auth/register".equals(path) || "/api/auth/login".equals(path)
+                        // 编码模型代理使用任务租约 Bearer，不是用户 JWT。
+                        || "/api/model-gateway/v1/chat/completions".equals(path)));
     }
 
     /**

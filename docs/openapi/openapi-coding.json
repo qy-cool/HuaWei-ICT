@@ -953,6 +953,29 @@
           "lastSeq": {
             "type": "integer",
             "minimum": 0
+          },
+          "modelProxyUrl": {
+            "type": "string",
+            "description": "中控模型代理基址（绝对 URL 或以 / 开头的路径，对应 /api/model-gateway/v1）。未配置网关时缺省。"
+          },
+          "modelToken": {
+            "type": "string",
+            "description": "任务短时租约明文，仅在 start 或轮换时出现，节点不得写入日志。"
+          },
+          "model": {
+            "type": "string",
+            "description": "租约冻结的模型标识，节点不得改写。"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "租约冻结的源码白名单，节点须与本地策略取交集。"
+          },
+          "leaseExpiresAt": {
+            "type": "string",
+            "format": "date-time"
           }
         },
         "required": [
