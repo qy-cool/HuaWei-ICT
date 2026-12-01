@@ -1,4 +1,5 @@
 -- B2：把节点侧中间件备份/恢复接到中控。实例目录由运维在节点上先行创建，中控只登记引用与作业账本。
+-- 版本号为 V57：预留给未合并的 A3 使用 V54–V56，本脚本从未在 preview 上执行。
 CREATE TABLE project_middleware_instances (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT '实例主键',
     project_id BIGINT UNSIGNED NOT NULL COMMENT '所属项目',

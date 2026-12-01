@@ -32,16 +32,16 @@
 
 可以少一条协议，但会修改已冻结的作业信封，并迫使所有节点同时升级。因此单独增加 `middleware.*`。
 
-### 本分支直接使用 V57 以避开未合并的 A3 迁移号
+### 一开始继续用 V54，合并前再改号
 
-preview 当前止于 V53，本分支从 V54 追加是正确的。与 A3 的 V54–V56 冲突留到双方合入 preview 时再解决，避免本包抢占尚未合并的版本号。
+preview 当时止于 V53，本分支最初从 V54 追加。随后为与未合并的 A3（V54–V56）并行合入，用新提交把尚未执行的脚本调整为 V57，而不是改写历史或修改已执行脚本。
 
 ## 后果
 
 - 项目成员可以在授权范围内对账备份和恢复，丢回执不会重复执行。
 - 节点必须先升级再写入 `middleware` 配置；未升级节点不会被派发。
 - 真实 Docker 中间件演练（`pitr_smoke.py` / `smoke.py`）仍是待验证项。
-- 与 A3 同时合入 preview 时需要处理 Flyway 版本号冲突。
+- 迁移现为 V57，可与未合并 A3 的 V54–V56 并行合入 preview；A4 若再追加迁移从 V58 起。
 
 ## 验证
 
@@ -54,7 +54,7 @@ preview 当前止于 V53，本分支从 V54 追加是正确的。与 A3 的 V54�
 ## 适用范围
 
 - `server/src/main/java/cloide/server/module/middleware/`
-- `server/src/main/resources/db/migration/V54__middleware_operations.sql`
+- `server/src/main/resources/db/migration/V57__middleware_operations.sql`
 - `agent/internal/middleware/`
 - `docs/openapi/openapi-middleware.json`
 - `docs/protocol/middleware-ops-v1.md`
