@@ -18,7 +18,7 @@
 
 ## 节点能力报告
 
-新版 Agent 在 ready 帧增加可选 capabilities。节点报告系统、架构、逻辑核数、账本所在卷的可用容量、主机可用内存以及经登记的仓库和工具链标签。容量是操作系统观测值。管理员可在清单加入 toolchains 字符串数组（例如 jdk21、maven39）；前端每分钟刷新，只展示当前用户项目的仓库别名。支持源码同步的 Agent 另在 capabilities 中报告 actions 数组（当前仅有 `source.sync.v1`）；中控只向声明该能力的节点派发同步，旧 Agent 不会收到 `source.sync.*` 帧。旧 Agent 可继续发送仅含 protocol_version 的 ready 帧。
+新版 Agent 在 ready 帧增加可选 capabilities。节点报告系统、架构、逻辑核数、账本所在卷的可用容量、主机可用内存以及经登记的仓库和工具链标签。容量是操作系统观测值。管理员可在清单加入 toolchains 字符串数组（例如 jdk21、maven39）；前端每分钟刷新，只展示当前用户项目的仓库别名。支持源码同步的 Agent 另在 capabilities 中报告 actions 数组（`source.sync.v1`，以及中间件备份恢复的 `middleware.ops.v1`，见[中间件作业协议](middleware-ops-v1.md)）；中控只向声明该能力的节点派发同步，旧 Agent 不会收到 `source.sync.*` 帧。旧 Agent 可继续发送仅含 protocol_version 的 ready 帧。
 
 ## 节点源码同步（source.sync.v1）
 

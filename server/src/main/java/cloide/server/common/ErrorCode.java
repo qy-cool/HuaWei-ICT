@@ -73,6 +73,8 @@ public enum ErrorCode {
     SOURCE_BINDING_INACTIVE(40912, "repository binding for the snapshot is no longer active", HttpStatus.CONFLICT),
     // A3 工作区换基线：代次不匹配、工作树不干净或尚未上报。
     WORKSPACE_BASELINE_BLOCKED(40913, "workspace baseline cannot be changed in the current state", HttpStatus.CONFLICT),
+    // B2 中间件作业：目标节点未上报 middleware.ops.v1 能力（需升级 Agent 或在清单中登记实例）。
+    MIDDLEWARE_CAPABILITY_MISSING(40914, "target node does not support middleware.ops.v1", HttpStatus.CONFLICT),
     COMMAND_EXECUTION_TIMEOUT(50402, "command execution timeout", HttpStatus.GATEWAY_TIMEOUT);
 
     private final int code;
