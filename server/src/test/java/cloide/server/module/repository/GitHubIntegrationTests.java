@@ -49,7 +49,8 @@ class GitHubIntegrationTests {
         jdbc=new JdbcTemplate(db);
         new ResourceDatabasePopulator(
                 new ClassPathResource("db/migration/V44__project_github_repositories.sql"),
-                new ClassPathResource("db/migration/V51__repository_source_identity.sql")).execute(db);
+                new ClassPathResource("db/migration/V51__repository_source_identity.sql"),
+                new ClassPathResource("db/migration/V59__repository_entry_origin.sql")).execute(db);
         var gen=KeyPairGenerator.getInstance("RSA");gen.initialize(2048);keys=gen.generateKeyPair();
         var pem=temp.resolve("app.pem");
         Files.writeString(pem,"-----BEGIN PRIVATE KEY-----\n"+Base64.getEncoder().encodeToString(keys.getPrivate().getEncoded())+"\n-----END PRIVATE KEY-----");
@@ -124,6 +125,27 @@ class GitHubIntegrationTests {
         assertEquals(2,service.list(1).size());
         assertThrows(BusinessException.class,()->service.connect(2,"orders",null));
         service.unlink(1,9);assertEquals(1,service.list(1).size());
+    }
+    @Test void bindingGenerationsRecordTemplateOrImportEntry() {
+        service.connect(1,"orders",null);
+        UUID key=UUID.randomUUID();
+        service.connect(1,"new",key);
+        service.connect(1,"new",key);
+        var origin=jdbc.queryForList("""
+                SELECT remote_id,generation,entry_mode,template_full_name,creation_request_id
+                FROM project_repository_bindings ORDER BY remote_id,generation
+                """);
+        assertEquals(2,origin.size());
+        assertEquals("import",origin.get(0).get("ENTRY_MODE"));
+        assertNull(origin.get(0).get("TEMPLATE_FULL_NAME"));
+        assertEquals("template",origin.get(1).get("ENTRY_MODE"));
+        assertEquals("acme/template",origin.get(1).get("TEMPLATE_FULL_NAME"));
+        assertEquals(key.toString(),origin.get(1).get("CREATION_REQUEST_ID"));
+        // 解绑后以导入方式重绑是新的代次，按本次入口记录，不沿用上一代次的模板来源。
+        service.unlink(1,9);
+        service.connect(1,"new",null);
+        assertEquals("import",jdbc.queryForObject(
+                "SELECT entry_mode FROM project_repository_bindings WHERE remote_id=9 AND generation=2",String.class));
     }
     @Test void recoversRemoteSideEffectsAndWebhookUsesRawSignedBytes() throws Exception {
         service.connect(1,"orders",null);
