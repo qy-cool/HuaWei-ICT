@@ -43,8 +43,9 @@
 | `openapi-alert.json` | 告警规则 CRUD / 告警记录分页 / 标记已读 / 通知投递历史 / 告警智能解释回看（ROLE_ADMIN + 已认证） | 6 路径 / 8 端点操作 |
 | `openapi-ai.json` | 大模型只读诊断 MVP + 运维问答 F2 + AI 服务商配置 + 告警解释回看 + 定时健康报告 F3（已实现·代码级；admin Bearer；诊断仅白名单脱敏监控摘要，问答仅平台注册只读工具；运行期由 `cloide.ai.enabled` / `cloide.ai.qa.enabled` / `cloide.ai.report.enabled` 门控，默认关闭） | 7 路径 / 9 端点操作 |
 | `openapi-command.json` | AI 命令域 M1 审批制 + M2 自动审批策略 + M2 观察期评审报告（admin Bearer；白名单模板 + 审批状态机 + 审计；运行期由 `cloide.ai.command.enabled` 门控，默认关闭） | 8 路径 / 10 端点操作 |
+| [openapi-middleware.json](openapi-middleware.json) | 项目中间件实例登记与备份/恢复作业（backup_created / restored_verified） | 3 路径 / 5 端点操作 |
 
-2026-11-12 的 17 份契约合计 102 条不同路径、122 个端点操作。运行 `node scripts/check-openapi.mjs` 检查 JSON、引用和当前 Java Controller 的双向映射。未来客户端可用这些独立于框架的契约生成项目、节点、作业、日志和发布类型；前端框架由项目负责人选定。上表中原管理与监控接口沿用早期版本，新增工程接口按页首链接进入。真实浏览器、跨机节点执行、恢复与发布结果见[实施与验证记录](../logs/20261112-企业平台实施与验证.md)。
+2026-11-12 的 17 份契约合计 102 条不同路径、122 个端点操作。2026-12-01 增加 `openapi-middleware.json`（3 路径 / 5 端点操作）。运行 `node scripts/check-openapi.mjs` 检查 JSON、引用和当前 Java Controller 的双向映射。未来客户端可用这些独立于框架的契约生成项目、节点、作业、日志和发布类型；前端框架由项目负责人选定。上表中原管理与监控接口沿用早期版本，新增工程接口按页首链接进入。真实浏览器、跨机节点执行、恢复与发布结果见[实施与验证记录](../logs/20261112-企业平台实施与验证.md)。
 
 ## 端点索引
 
