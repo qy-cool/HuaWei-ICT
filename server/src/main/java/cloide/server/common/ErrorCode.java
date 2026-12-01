@@ -65,6 +65,14 @@ public enum ErrorCode {
     SOURCE_REF_NOT_FOUND(40405, "source ref not found on remote", HttpStatus.NOT_FOUND),
     // A2 节点源码同步：目标节点未上报 source.sync.v1 能力（需升级 Agent 或换节点）。
     SOURCE_SYNC_CAPABILITY_MISSING(40909, "target node does not support source.sync.v1", HttpStatus.CONFLICT),
+    // A3 快照基线：请求中的仓库名或提交与快照事实不一致。
+    SOURCE_BASELINE_CONFLICT(40910, "snapshot baseline conflicts with the provided source fields", HttpStatus.CONFLICT),
+    // A3 快照基线：目标节点没有该快照的 ready 同步（含进行中、失败或缺失）。
+    SOURCE_SYNC_NOT_READY(40911, "snapshot is not ready on the target node", HttpStatus.CONFLICT),
+    // A3 快照基线：快照对应的仓库绑定已撤销。
+    SOURCE_BINDING_INACTIVE(40912, "repository binding for the snapshot is no longer active", HttpStatus.CONFLICT),
+    // A3 工作区换基线：代次不匹配、工作树不干净或尚未上报。
+    WORKSPACE_BASELINE_BLOCKED(40913, "workspace baseline cannot be changed in the current state", HttpStatus.CONFLICT),
     COMMAND_EXECUTION_TIMEOUT(50402, "command execution timeout", HttpStatus.GATEWAY_TIMEOUT);
 
     private final int code;

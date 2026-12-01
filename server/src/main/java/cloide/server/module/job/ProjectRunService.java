@@ -3,6 +3,7 @@ package cloide.server.module.job;
 import cloide.server.common.BusinessException;
 import cloide.server.common.ErrorCode;
 import cloide.server.module.project.service.ProjectAccess;
+import cloide.server.module.repository.SourceBaselineService;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -24,17 +25,23 @@ import org.springframework.transaction.annotation.Transactional;
 public class ProjectRunService {
     private final ProjectRunStore store;
     private final ProjectAccess access;
+    private final SourceBaselineService baselines;
     private final Clock clock;
     private final ObjectProvider<RunWakeupEvents> wakeups;
 
     @Transactional
     public ProjectRun create(long projectId, long userId, RunRequest request) {
         access.requireRun(projectId, request.serverId());
+        var baseline = baselines.resolve(projectId, request.serverId(), request.snapshotId(),
+                request.repository(), request.commitSha());
+        RunRequest materialized = new RunRequest(request.serverId(), baseline.repository(),
+                baseline.commitSha(), request.requestId(), baseline.snapshotId());
         String newId = UUID.randomUUID().toString();
-        ProjectRun run = store.insertOrRead(newId, projectId, userId, request,
+        ProjectRun run = store.insertOrRead(newId, projectId, userId, materialized,
                 LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
-        if (run.serverId() != request.serverId() || !run.repository().equals(request.repository())
-                || !run.commitSha().equals(request.commitSha())) {
+        if (run.serverId() != materialized.serverId() || !run.repository().equals(materialized.repository())
+                || !run.commitSha().equals(materialized.commitSha())
+                || !Objects.equals(run.snapshotId(), materialized.snapshotId())) {
             throw new BusinessException(ErrorCode.RESOURCE_CONFLICT);
         }
         if (newId.equals(run.jobId())) {

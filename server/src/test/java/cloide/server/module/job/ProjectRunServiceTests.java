@@ -6,6 +6,8 @@ import static org.mockito.Mockito.*;
 import cloide.server.common.BusinessException;
 import cloide.server.common.ErrorCode;
 import cloide.server.module.project.service.ProjectAccess;
+import cloide.server.module.repository.SourceBaselineService;
+import cloide.server.module.repository.SourceSyncStore;
 import cloide.server.websocket.AgentConnectionRegistry;
 import cloide.server.websocket.AgentMessage;
 import cloide.server.websocket.AgentWebSocketSession;
@@ -32,7 +34,7 @@ import org.springframework.web.socket.WebSocketSession;
 class ProjectRunServiceTests {
     private static final long PROJECT = 2L, USER = 3L, NODE = 4L;
     private final Clock clock = Clock.fixed(Instant.parse("2026-11-12T10:00:00Z"), ZoneOffset.UTC);
-    private final RunRequest request = new RunRequest(NODE, "orders", "0".repeat(40), UUID.randomUUID());
+    private final RunRequest request = new RunRequest(NODE, "orders", "0".repeat(40), UUID.randomUUID(), null);
     private final ProjectAccess access = mock(ProjectAccess.class);
     private JdbcTemplate jdbc;
     private ProjectRunService service;
@@ -44,10 +46,12 @@ class ProjectRunServiceTests {
         db.setURL("jdbc:h2:mem:" + UUID.randomUUID() + ";MODE=MySQL;DB_CLOSE_DELAY=-1");
         new ResourceDatabasePopulator(
                 new ClassPathResource("db/migration/V39__create_project_runs.sql"),
-                new ClassPathResource("db/migration/V52__project_runs_sweep_index.sql")).execute(db);
+                new ClassPathResource("db/migration/V52__project_runs_sweep_index.sql"),
+                new ClassPathResource("db/migration/V54__snapshot_baselines.sql")).execute(db);
         jdbc = new JdbcTemplate(db);
         tx = new TransactionTemplate(new DataSourceTransactionManager(db));
-        service = new ProjectRunService(new ProjectRunStore(jdbc), access, clock,
+        service = new ProjectRunService(new ProjectRunStore(jdbc), access,
+                new SourceBaselineService(jdbc, access, new SourceSyncStore(jdbc)), clock,
                 new DefaultListableBeanFactory().getBeanProvider(RunWakeupEvents.class));
         when(access.canRun(USER, PROJECT, NODE)).thenReturn(true);
     }
@@ -70,7 +74,7 @@ class ProjectRunServiceTests {
         String id = enqueue();
         assertEquals(id, enqueue());
         assertEquals(1, service.list(PROJECT).size());
-        RunRequest different = new RunRequest(NODE, "other", request.commitSha(), request.requestId());
+        RunRequest different = new RunRequest(NODE, "other", request.commitSha(), request.requestId(), null);
         assertEquals(ErrorCode.RESOURCE_CONFLICT, assertThrows(BusinessException.class,
                 () -> committed(() -> service.create(PROJECT, USER, different))).getErrorCode());
         var first = committed(() -> service.next(NODE)).orElseThrow();
@@ -106,7 +110,7 @@ class ProjectRunServiceTests {
         when(access.canRun(USER, PROJECT, NODE)).thenReturn(false);
         assertTrue(committed(() -> service.next(NODE)).isEmpty());
         assertEquals("cancelled", service.read(PROJECT, id).status());
-        var second = new RunRequest(NODE, "orders", request.commitSha(), UUID.randomUUID());
+        var second = new RunRequest(NODE, "orders", request.commitSha(), UUID.randomUUID(), null);
         var dispatched = committed(() -> service.create(PROJECT, USER, second));
         when(access.canRun(USER, PROJECT, NODE)).thenReturn(true);
         assertEquals("job.execute", committed(() -> service.next(NODE)).orElseThrow().type());
@@ -122,7 +126,7 @@ class ProjectRunServiceTests {
         String id = enqueue();
         assertEquals("cancelled", committed(() -> service.cancel(PROJECT, id)).status());
         assertTrue(committed(() -> service.next(NODE)).isEmpty());
-        var next = new RunRequest(NODE, "orders", request.commitSha(), UUID.randomUUID());
+        var next = new RunRequest(NODE, "orders", request.commitSha(), UUID.randomUUID(), null);
         String expired = committed(() -> service.create(PROJECT, USER, next)).jobId();
         jdbc.update("UPDATE project_runs SET created_at = ? WHERE job_id = ?", LocalDateTime.now(clock).minusMinutes(31), expired);
         assertTrue(committed(() -> service.next(NODE)).isEmpty());
