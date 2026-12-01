@@ -57,6 +57,11 @@
 | V48 | node_job_capabilities | 最近资源快照、工具链与按项目登记的仓库 |
 | V49 | 项目告警归属与处置 | 保留发生时的项目，关联后续发布或编码任务 |
 | V50 | project_artifacts.source_node_id | 标识实际构建并上传的节点，人工上传为空 |
+| V51–V56 | 仓库身份、源码同步、作业/编码/工作区快照基线 | 已在 preview 落地，详见相应迁移脚本 |
+| V57 | project_middleware_instances / operations | B2 中间件备份恢复账本 |
+| V58 | project_merge_build_policies / project_merge_runs | A4 合并运行账本 |
+| V59–V60 | （预留） | 预给未合并的 A5（PR #23：入口来源与签收账本）。本树不包含这两份脚本 |
+| V61 | project_model_gateways / leases / calls | B1 项目编码模型网关、任务租约与调用账本。API Key 仅存项目维度密文 |
 
 ## 3. 关键约束与幂等
 
