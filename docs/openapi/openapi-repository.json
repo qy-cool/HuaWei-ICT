@@ -1,7 +1,7 @@
 {
   "openapi": "3.0.3",
   "info": {
-    "title": "GitHub App 仓库、任务 PR、提交快照与节点源码同步",
+    "title": "GitHub App 仓库、任务 PR、提交快照、节点源码同步与合并后自动重测策略",
     "version": "1.0.0"
   },
   "security": [
@@ -1244,6 +1244,167 @@
           }
         }
       }
+    },
+    "/api/projects/{projectId}/repositories/{repositoryId}/merge-build-policy": {
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "repositoryId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "put": {
+        "operationId": "updateRepositoryMergeBuildPolicy",
+        "summary": "平台管理员设置合并后自动重测策略；expectedVersion 乐观并发，同 requestId 重放返回原版本",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "requestId": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "expectedVersion": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 0
+                  },
+                  "enabled": {
+                    "type": "boolean"
+                  },
+                  "targetRef": {
+                    "type": "string",
+                    "description": "接受合并的完整分支引用，如 refs/heads/main"
+                  },
+                  "serverId": {
+                    "type": "integer",
+                    "format": "int64"
+                  },
+                  "service": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9-]{0,62}$"
+                  },
+                  "executorId": {
+                    "type": "integer",
+                    "format": "int64"
+                  }
+                },
+                "required": [
+                  "requestId",
+                  "expectedVersion",
+                  "enabled",
+                  "targetRef",
+                  "serverId",
+                  "service",
+                  "executorId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/MergeBuildPolicy"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "输入无效或目标 ref 不在允许格式（40005）"
+          },
+          "401": {
+            "description": "认证失败"
+          },
+          "403": {
+            "description": "范围或角色不允许操作"
+          },
+          "404": {
+            "description": "资源未找到"
+          },
+          "409": {
+            "description": "策略版本乐观锁冲突或幂等键参数不符（40908）"
+          }
+        }
+      },
+      "get": {
+        "operationId": "getRepositoryMergeBuildPolicy",
+        "summary": "读取当前生效的合并后自动重测策略",
+        "responses": {
+          "200": {
+            "description": "操作成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "format": "int64"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/MergeBuildPolicy"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "认证失败"
+          },
+          "403": {
+            "description": "范围或角色不允许操作"
+          },
+          "404": {
+            "description": "尚未配置策略或仓库不存在"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1607,6 +1768,70 @@
           "treeSha",
           "bundleSha256",
           "byteCount"
+        ]
+      },
+      "MergeBuildPolicy": {
+        "type": "object",
+        "description": "仓库合并后自动重测策略的一个已落库版本",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "repositoryId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "policyVersion": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "targetRef": {
+            "type": "string"
+          },
+          "serverId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "service": {
+            "type": "string"
+          },
+          "executorId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "authorizedBy": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "UTC DATETIME"
+          }
+        },
+        "required": [
+          "id",
+          "projectId",
+          "repositoryId",
+          "policyVersion",
+          "enabled",
+          "targetRef",
+          "serverId",
+          "service",
+          "executorId",
+          "authorizedBy",
+          "requestId",
+          "createdAt"
         ]
       }
     }
