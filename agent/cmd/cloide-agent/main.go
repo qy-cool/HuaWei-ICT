@@ -18,6 +18,7 @@ import (
 	"cloide/agent/internal/config"
 	"cloide/agent/internal/jobs"
 	"cloide/agent/internal/metricbuffer"
+	"cloide/agent/internal/middleware"
 	"cloide/agent/internal/reporter"
 	"cloide/agent/internal/syncs"
 	"cloide/agent/internal/wsclient"
@@ -97,7 +98,24 @@ func main() {
 			syncManager.Start()
 		}
 	}
-	client.SetMessageHandler(nodeMessageHandler(terminalAgent, commandAgent, jobManager, syncManager, logger))
+	// 中间件备份恢复（middleware.ops.v1）：清单配置 middleware 才启用；账本损坏时停用
+	// 执行器但保持采集、告警、作业与源码同步在线。
+	var middlewareManager *middleware.Manager
+	if cfg.JobManifest != "" {
+		middlewareManager, err = openMiddlewareOps(ctx, cfg, client, logger)
+		if err != nil {
+			if errors.Is(err, middleware.ErrLedgerCorrupt) {
+				logger.Error("middleware executor disabled by corrupt ledger; clean the ledger directory and restart to re-enable", "error", err)
+			} else {
+				logger.Error("middleware initialization failed", "error", err)
+				os.Exit(1)
+			}
+		}
+		if middlewareManager != nil {
+			middlewareManager.Start()
+		}
+	}
+	client.SetMessageHandler(nodeMessageHandler(terminalAgent, commandAgent, jobManager, syncManager, middlewareManager, logger))
 	client.SetMetricsAckHandler(metricsReporter.HandleMetricsAck)
 	client.SetMetricsNackHandler(metricsReporter.HandleMetricsNack)
 	client.SetHeartbeatStatsProvider(func() wsclient.HeartbeatPayload {
@@ -112,6 +130,9 @@ func main() {
 		}
 		if syncManager != nil {
 			syncManager.Wake()
+		}
+		if middlewareManager != nil {
+			middlewareManager.Wake()
 		}
 	})
 	client.SetDisconnectHandler(func() {
@@ -128,6 +149,9 @@ func main() {
 		metricsCollector.SetExtendedSampler(collector.NewExtendedSampler())
 	}
 	err = runWithDependencies(ctx, cfg, logger, client, metricsCollector, metricsReporter)
+	if middlewareManager != nil {
+		middlewareManager.Close()
+	}
 	if syncManager != nil {
 		syncManager.Close()
 	}
@@ -142,7 +166,7 @@ func main() {
 	logger.Info("agent shutdown complete")
 }
 
-func nodeMessageHandler(terminal *terminalAgent, command *commandAgent, jobManager *jobs.Manager, syncManager *syncs.Manager, logger *slog.Logger) func(context.Context, wsclient.AgentMessage) {
+func nodeMessageHandler(terminal *terminalAgent, command *commandAgent, jobManager *jobs.Manager, syncManager *syncs.Manager, middlewareManager *middleware.Manager, logger *slog.Logger) func(context.Context, wsclient.AgentMessage) {
 	return func(ctx context.Context, message wsclient.AgentMessage) {
 		switch {
 		case strings.HasPrefix(message.Type, "terminal."):
@@ -156,6 +180,10 @@ func nodeMessageHandler(terminal *terminalAgent, command *commandAgent, jobManag
 		case syncManager != nil && (message.Type == "source.sync" || strings.HasPrefix(message.Type, "source.sync.")):
 			if err := handleSourceSync(syncManager, message); err != nil {
 				logger.Warn("source sync frame rejected", "type", message.Type, "error", err)
+			}
+		case middlewareManager != nil && strings.HasPrefix(message.Type, "middleware."):
+			if err := handleMiddleware(middlewareManager, message); err != nil {
+				logger.Warn("middleware frame rejected", "type", message.Type, "error", err)
 			}
 		default:
 			logger.Debug("unsupported agent message", "type", message.Type)

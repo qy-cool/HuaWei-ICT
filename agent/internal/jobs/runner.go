@@ -47,13 +47,21 @@ type repository struct {
 	ArtifactKind string   `json:"artifact_kind,omitempty"`
 }
 
+type MiddlewareInstance struct {
+	Kind         string `json:"kind"`
+	InstancePath string `json:"instance_path"`
+	VaultPath    string `json:"vault_path,omitempty"`
+}
+
 type manifest struct {
-	Toolchains   []string     `json:"toolchains,omitempty"`
-	State        string       `json:"state_directory"`
-	RootFS       string       `json:"toolchain_root"`
-	SyncRoot     string       `json:"sync_root,omitempty"`
-	Timeout      int          `json:"timeout_seconds"`
-	Repositories []repository `json:"repositories"`
+	Toolchains      []string             `json:"toolchains,omitempty"`
+	State           string               `json:"state_directory"`
+	RootFS          string               `json:"toolchain_root"`
+	SyncRoot        string               `json:"sync_root,omitempty"`
+	Middleware      []MiddlewareInstance `json:"middleware,omitempty"`
+	MiddlewareTools string               `json:"middleware_tools,omitempty"`
+	Timeout         int                  `json:"timeout_seconds"`
+	Repositories    []repository         `json:"repositories"`
 }
 
 // LoadRunner reads administrator-owned local configuration. The wire protocol
@@ -88,8 +96,8 @@ func LoadRunner(path string, registration *Registration) (string, time.Duration,
 	if !cleanAbs(cfg.State) || !cleanAbs(cfg.RootFS) || cfg.Timeout < 1 || cfg.Timeout > 1800 {
 		return "", 0, nil, errors.New("invalid job ledger, toolchain root or timeout")
 	}
-	if len(cfg.Repositories) == 0 && !cleanAbs(cfg.SyncRoot) {
-		return "", 0, nil, errors.New("empty repository list requires a clean absolute sync_root")
+	if len(cfg.Repositories) == 0 && !cleanAbs(cfg.SyncRoot) && len(cfg.Middleware) == 0 {
+		return "", 0, nil, errors.New("empty repository list requires a clean absolute sync_root or middleware list")
 	}
 	resolveDir := func(p string) (string, error) {
 		real, err := filepath.EvalSymlinks(p)
@@ -137,6 +145,30 @@ func LoadRunner(path string, registration *Registration) (string, time.Duration,
 		}
 		cfg.Repositories[i].GitDir = objects
 	}
+	if len(cfg.Middleware) > 16 {
+		return "", 0, nil, errors.New("too many middleware instances")
+	}
+	seen := map[string]struct{}{}
+	for _, item := range cfg.Middleware {
+		switch item.Kind {
+		case "postgres", "redis-persistent", "redis-cache", "rabbitmq":
+		default:
+			return "", 0, nil, errors.New("invalid middleware kind")
+		}
+		if !cleanAbs(item.InstancePath) {
+			return "", 0, nil, errors.New("middleware instance_path must be a clean absolute path")
+		}
+		if item.VaultPath != "" && !cleanAbs(item.VaultPath) {
+			return "", 0, nil, errors.New("middleware vault_path must be a clean absolute path")
+		}
+		if _, ok := seen[item.InstancePath]; ok {
+			return "", 0, nil, errors.New("duplicate middleware instance_path")
+		}
+		seen[item.InstancePath] = struct{}{}
+	}
+	if cfg.MiddlewareTools != "" && !cleanAbs(cfg.MiddlewareTools) {
+		return "", 0, nil, errors.New("middleware_tools must be a clean absolute path")
+	}
 	bwrap, err := exec.LookPath("bwrap")
 	if err != nil {
 		return "", 0, nil, err
@@ -161,9 +193,12 @@ func LoadRunner(path string, registration *Registration) (string, time.Duration,
 		for _, repo := range cfg.Repositories {
 			registration.Repositories = append(registration.Repositories, RepositoryAlias{Project: repo.Project, Name: repo.Name})
 		}
-		// 配置了同步根目录的节点声明 source.sync.v1；中控据此决定是否派发源码同步。
+		// 配置了同步根目录的节点声明 source.sync.v1；配置了中间件实例则再声明 middleware.ops.v1。
 		if cfg.SyncRoot != "" {
-			registration.Actions = []string{"source.sync.v1"}
+			registration.Actions = append(registration.Actions, "source.sync.v1")
+		}
+		if len(cfg.Middleware) > 0 {
+			registration.Actions = append(registration.Actions, "middleware.ops.v1")
 		}
 	}
 	return cfg.State, time.Duration(cfg.Timeout) * time.Second, run, nil
