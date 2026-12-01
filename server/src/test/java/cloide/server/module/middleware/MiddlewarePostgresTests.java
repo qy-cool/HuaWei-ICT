@@ -169,8 +169,14 @@ class MiddlewarePostgresTests {
     void queuedOperationIsCancelledWhenTheRequesterLosesRunPermission() {
         var created = middleware.create(PROJECT, UUID.randomUUID(), instanceId, "backup", "logical",
                 "/mnt/backup/orders-pg-002", null, null, null, null);
+        jdbc.update("INSERT INTO users VALUES (6,'user','approved')");
+        jdbc.update("INSERT INTO project_members VALUES (50,6,'developer')");
+        login(6);
+        var other = middleware.create(PROJECT, UUID.randomUUID(), instanceId, "backup", "logical",
+                "/mnt/backup/orders-pg-003", null, null, null, null);
         jdbc.update("UPDATE project_members SET member_role='viewer' WHERE project_id=50 AND user_id=2");
-        assertTrue(tx.execute(s -> middleware.next(NODE)).isEmpty());
+        var dispatch = tx.execute(s -> middleware.next(NODE)).orElseThrow();
+        assertEquals(other.operationId(), dispatch.payload().get("operation_id"));
         var row = middleware.read(PROJECT, created.operationId());
         assertEquals("cancelled", row.status());
         assertEquals("actor_revoked", row.lastError());
