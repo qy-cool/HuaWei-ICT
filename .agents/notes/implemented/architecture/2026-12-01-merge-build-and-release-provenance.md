@@ -20,7 +20,7 @@
 
 派发走 `ProjectRunService.createForExecutor`：不依赖 webhook 线程上的登录会话，调用前再次检查 `canRun`，并直接使用已解析的仓库登记名与合并 SHA。若目标节点对该提交已有 `ready` 的 A2 同步，则带上对应 `snapshotId`；否则走旧的仓库名加 SHA 路径。作业幂等键由合并运行 ID 派生，重复确认不会再插入第二份作业。节点领取并 `finish` 后，合并运行同步为 `succeeded` 或 `failed`；失败输出留在 `project_runs`，现有 `ArtifactService` 仍拒绝非成功作业，本包不另开口子。作业派发信封仍是 `job.execute` v1，不含 `snapshot_id`。
 
-溯源接口不在 `/environments/{environment}/releases` 之下，避免和环境列表或发布动作混淆。`source` 为 `merge_build`、`node_build_without_merge_run` 或 `manual_upload_missing_node_origin`。`taskId` 仅在账本将来有编码任务关联时填写，当前实现保持为 null，不为了「看起来完整」去猜测。
+溯源接口不在 `/environments/{environment}/releases` 之下，避免和环境列表或发布动作混淆。`source` 为 `merge_build`、`node_build_without_merge_run` 或 `manual_upload_missing_node_origin`。`taskId` 由合并运行登记的 PR 在 `project_github_pulls` 中反查平台编码任务（A5 起，2026-12-01）；PR 不是平台任务发起或没有合并运行时保持 null，不为了「看起来完整」去猜测。
 
 Flyway 使用 **V58**。A3 使用 V54–V56，B2 使用 V57（二者均已于 2026-12-01 合入 preview），本包不修改这些已有脚本。
 
