@@ -2,7 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "项目节点作业",
-    "version": "1.0.0"
+    "version": "1.0.0",
+    "description": ""
   },
   "security": [
     {
@@ -13,7 +14,7 @@
     "/api/projects/{projectId}/runs": {
       "post": {
         "operationId": "createProjectRun",
-        "summary": "为预登记仓库指定完整提交并排队测试",
+        "summary": "为预登记仓库指定完整提交，或按已同步的快照排队测试",
         "parameters": [
           {
             "name": "projectId",
@@ -59,7 +60,7 @@
             "description": "该项目资源不存在"
           },
           "409": {
-            "description": "幂等请求与现有作业冲突"
+            "description": "幂等请求与现有作业冲突，或快照来源矛盾（40910）、目标节点未就绪（40911）、绑定已失效（40912）"
           }
         }
       },
@@ -289,9 +290,7 @@
         "type": "object",
         "required": [
           "request_id",
-          "server_id",
-          "repository",
-          "commit_sha"
+          "server_id"
         ],
         "properties": {
           "request_id": {
@@ -305,13 +304,20 @@
           },
           "repository": {
             "type": "string",
-            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+            "description": "节点本地登记的仓库名。仅提交 snapshot_id 时由中控填为绑定的 repo_name。"
           },
           "commit_sha": {
             "type": "string",
             "pattern": "^[0-9a-f]{40}$"
+          },
+          "snapshot_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A1 提交快照。可单独使用；与 repository、commit_sha 同时出现时必须指向同一仓库和提交。仅携带快照时须已同步到目标节点。"
           }
-        }
+        },
+        "description": "创建测试作业。须提供 snapshot_id，或同时提供 repository 与 commit_sha。新旧来源同时出现时提交与仓库必须与快照一致，否则返回 40910。仅使用快照时，目标节点须已有该快照的 ready 同步，否则返回 40911；绑定失效返回 40912。"
       },
       "ProjectRun": {
         "type": "object",
@@ -362,6 +368,12 @@
           "created_at": {
             "type": "string",
             "format": "date-time"
+          },
+          "snapshot_id": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "创建时绑定的快照；旧路径创建的作业为 null。"
           }
         },
         "required": [

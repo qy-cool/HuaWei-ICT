@@ -8,7 +8,7 @@
     "/api/projects/{projectId}/coding-tasks": {
       "post": {
         "operationId": "createCodingTask",
-        "summary": "创建项目编码任务",
+        "summary": "创建项目编码任务，可按已同步快照固定基准提交",
         "security": [
           {
             "UserJWT": []
@@ -76,7 +76,7 @@
             "description": "项目资源不存在"
           },
           "409": {
-            "description": "任务状态、幂等键或授权摘要冲突"
+            "description": "任务状态、幂等键或授权摘要冲突，或快照来源矛盾（40910）、目标节点未就绪（40911）、绑定已失效（40912）"
           }
         }
       },
@@ -649,7 +649,8 @@
           },
           "repository": {
             "type": "string",
-            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$",
+            "description": "节点本地登记的仓库名。仅提交 snapshotId 时由中控填为绑定的 repo_name。"
           },
           "baseSha": {
             "type": "string",
@@ -670,15 +671,19 @@
           },
           "plan": {
             "type": "boolean"
+          },
+          "snapshotId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A1 提交快照。可单独使用；与 repository、baseSha 同时出现时必须指向同一仓库和提交。"
           }
         },
         "required": [
           "requestId",
           "serverId",
-          "repository",
-          "baseSha",
           "prompt"
-        ]
+        ],
+        "description": "创建编码任务。须提供 snapshotId，或同时提供 repository 与 baseSha。新旧来源同时出现时提交与仓库必须与快照一致，否则返回 40910。仅使用快照时，目标节点须已有该快照的 ready 同步，否则返回 40911；绑定失效返回 40912。"
       },
       "Task": {
         "type": "object",
@@ -748,6 +753,12 @@
           "decision": {
             "type": "boolean",
             "nullable": true
+          },
+          "snapshotId": {
+            "type": "string",
+            "format": "uuid",
+            "nullable": true,
+            "description": "创建时绑定的快照；旧路径创建的任务为 null。"
           }
         },
         "required": [
