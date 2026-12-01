@@ -13,7 +13,7 @@ import org.springframework.stereotype.Repository;
 /** source_syncs 与短期授权的 SQL 访问；状态语义与终态裁决在 SourceSyncService。 */
 @Repository
 @RequiredArgsConstructor
-class SourceSyncStore {
+public class SourceSyncStore {
     private final JdbcTemplate jdbc;
     private static final String COLUMNS = """
             SELECT sync_id, project_id, repository_id, snapshot_id, server_id, created_by, binding_generation,
@@ -161,6 +161,20 @@ class SourceSyncStore {
 
     void deleteGrantsForSync(String syncId) {
         jdbc.update("DELETE FROM source_sync_grants WHERE sync_id = ?", syncId);
+    }
+
+    Optional<SourceSync> findReady(long projectId, String snapshotId, long serverId) {
+        return jdbc.query(COLUMNS + """
+                WHERE project_id = ? AND snapshot_id = ? AND server_id = ? AND status = 'ready'
+                ORDER BY id DESC LIMIT 1
+                """, ROW, projectId, snapshotId, serverId).stream().findFirst();
+    }
+
+    Optional<SourceSync> findLatest(long projectId, String snapshotId, long serverId) {
+        return jdbc.query(COLUMNS + """
+                WHERE project_id = ? AND snapshot_id = ? AND server_id = ?
+                ORDER BY id DESC LIMIT 1
+                """, ROW, projectId, snapshotId, serverId).stream().findFirst();
     }
 
     private static SourceSync required(List<SourceSync> rows) {

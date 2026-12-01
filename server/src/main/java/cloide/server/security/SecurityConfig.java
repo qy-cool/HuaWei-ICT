@@ -103,7 +103,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/auth/oidc/start", "/api/auth/oidc/complete").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/node-enrollments/redeem", "/api/build-agent/*/artifact").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/workspace-agent/*/runtime").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/workspace-agent/*/observations").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/workspace-agent/*/observations", "/api/workspace-agent/*/working-tree").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/integrations/github/webhook").permitAll()
                         // 控制器对每次拉取、下载、回执独立校验节点 Token 和项目分配。
                         .requestMatchers(HttpMethod.GET, "/api/release-agent/next", "/api/release-agent/*/content").permitAll()

@@ -5,15 +5,22 @@ import cloide.server.common.ErrorCode;
 import cloide.server.module.project.service.ProjectAccess;
 import cloide.server.module.project.service.ProjectService.MemberAccessRevoked;
 import cloide.server.module.project.service.ProjectService.NodeUnassigned;
+import cloide.server.module.repository.SourceBaselineService;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Value;
@@ -29,7 +36,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class WorkspaceService {
     public record Workspace(String id, long projectId, long serverId, long ownerId,
                             String name, String hostname, boolean active, boolean managed, String desired,
-                            long generation, String observed, long observedGeneration, long observedAt) {}
+                            long generation, String observed, long observedGeneration, long observedAt,
+                            String snapshotId, Long repositoryId, String commitSha, Long bindingGeneration) {}
     public record Runtime(String id, String hostname, long serverId, long projectId, String desired, long generation) {}
     public record Ticket(String ticket, String origin, long expiresAt) {}
 
@@ -41,9 +49,12 @@ public class WorkspaceService {
             rs.getLong("project_id"), rs.getLong("server_id"), rs.getLong("owner_id"),
             rs.getString("name"), rs.getString("hostname"), rs.getBoolean("active"),rs.getBoolean("managed"),
             rs.getString("desired_state"),rs.getLong("runtime_generation"),rs.getString("observed_state"),
-            rs.getLong("observed_generation"),rs.getLong("observed_at"));
+            rs.getLong("observed_generation"),rs.getLong("observed_at"),
+            rs.getString("snapshot_id"), rs.getObject("repository_id", Long.class),
+            rs.getString("commit_sha"), rs.getObject("binding_generation", Long.class));
     private static final String FIELDS = "w.id,w.project_id,w.server_id,w.owner_id,w.name,w.hostname,w.active,"
-            + "w.managed,w.desired_state,w.runtime_generation,w.observed_state,w.observed_generation,w.observed_at";
+            + "w.managed,w.desired_state,w.runtime_generation,w.observed_state,w.observed_generation,w.observed_at,"
+            + "w.snapshot_id,w.repository_id,w.commit_sha,w.binding_generation";
 
     private final JdbcTemplate jdbc;
     private final ProjectAccess access;
@@ -52,13 +63,15 @@ public class WorkspaceService {
     private final String consoleOrigin;
     private final byte[] gatewayKey;
     private final boolean recovery;
+    private final SourceBaselineService baselines;
     private final SecureRandom random = new SecureRandom();
 
     public WorkspaceService(JdbcTemplate jdbc, ProjectAccess access, Clock clock,
                             @Value("${WORKSPACE_DOMAIN:}") String domain,
                             @Value("${WORKSPACE_CONSOLE_ORIGIN:}") String consoleOrigin,
                             @Value("${WORKSPACE_GATEWAY_KEY:}") String gatewayKey,
-                            @Value("${cloide.engineering.recovery:false}") boolean recovery) {
+                            @Value("${cloide.engineering.recovery:false}") boolean recovery,
+                            SourceBaselineService baselines) {
         this.jdbc = jdbc;
         this.access = access;
         this.clock = clock;
@@ -66,6 +79,7 @@ public class WorkspaceService {
         this.consoleOrigin = consoleOrigin;
         this.gatewayKey = gatewayKey.getBytes(StandardCharsets.UTF_8);
         this.recovery = recovery;
+        this.baselines = baselines;
         if (!domain.isEmpty() || !consoleOrigin.isEmpty() || !gatewayKey.isEmpty()) {
             URI console = URI.create(consoleOrigin);
             if (!DOMAIN.matcher(domain).matches() || !"https".equals(console.getScheme())
@@ -85,7 +99,8 @@ public class WorkspaceService {
     }
 
     @Transactional
-    public Workspace register(long projectId, long serverId, long ownerId, String name, String slug,boolean managed) {
+    public Workspace register(long projectId, long serverId, long ownerId, String name, String slug,boolean managed,
+            String snapshotId) {
         access.requireAdmin();
         access.requireRead(projectId);
         if (recovery) throw new BusinessException(ErrorCode.RESOURCE_CONFLICT);
@@ -95,11 +110,27 @@ public class WorkspaceService {
             throw new BusinessException(ErrorCode.INVALID_REQUEST_PARAMETER);
         }
         if (!access.canRun(ownerId, projectId, serverId)) throw new BusinessException(ErrorCode.FORBIDDEN);
+        boolean hasSnapshot = snapshotId != null && !snapshotId.isBlank();
+        if (hasSnapshot && !managed) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST_PARAMETER);
+        }
+        SourceBaselineService.Resolution baseline = hasSnapshot
+                ? baselines.resolve(projectId, serverId, snapshotId, null, null)
+                : null;
         Workspace row = new Workspace(UUID.randomUUID().toString(), projectId, serverId, ownerId, name.strip(),
-                slug + "." + domain, true,managed,managed ? "running" : "sleeping",1,"unknown",0,0);
+                slug + "." + domain, true,managed,managed ? "running" : "sleeping",1,"unknown",0,0,
+                baseline == null ? null : baseline.snapshotId(),
+                baseline == null ? null : baseline.repositoryId(),
+                baseline == null ? null : baseline.commitSha(),
+                baseline == null ? null : baseline.generation());
         try {
-            jdbc.update("INSERT INTO workspaces(id,project_id,server_id,owner_id,name,hostname,managed,desired_state) VALUES(?,?,?,?,?,?,?,?)",
-                    row.id, projectId, serverId, ownerId, row.name, row.hostname,managed,row.desired);
+            jdbc.update("""
+                    INSERT INTO workspaces(id,project_id,server_id,owner_id,name,hostname,managed,desired_state,
+                        snapshot_id,repository_id,commit_sha,binding_generation)
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?)
+                    """,
+                    row.id, projectId, serverId, ownerId, row.name, row.hostname,managed,row.desired,
+                    row.snapshotId(), row.repositoryId(), row.commitSha(), row.bindingGeneration());
         } catch (DuplicateKeyException e) {
             throw new BusinessException(ErrorCode.RESOURCE_CONFLICT);
         }
@@ -244,6 +275,178 @@ public class WorkspaceService {
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+
+    @Transactional
+    public Workspace retarget(long projectId, String id, UUID requestId, long expectedGeneration, String snapshotId) {
+        access.requireRead(projectId);
+        long actor = access.principal().id();
+        if (requestId == null || expectedGeneration < 1) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST_PARAMETER);
+        }
+        Workspace row = lockActive(projectId, id);
+        if (row.ownerId != actor) {
+            access.requireOwner(projectId);
+        }
+        if (!access.canRun(row.ownerId, projectId, row.serverId)) {
+            throw new BusinessException(ErrorCode.FORBIDDEN);
+        }
+        Workspace replayed = replay(projectId, actor, requestId, snapshotId, expectedGeneration, id);
+        if (replayed != null) {
+            return replayed;
+        }
+        if (expectedGeneration != row.generation) {
+            throw blocked("generation_mismatch", row, null);
+        }
+        var baseline = baselines.resolve(projectId, row.serverId, snapshotId, null, null);
+        if (requiresWorkingTree(row)) {
+            var tree = workingTree(id);
+            if (tree == null || tree.generation() == null || tree.generation() != row.generation) {
+                throw blocked("git_status_required", row, tree);
+            }
+            if (!Boolean.TRUE.equals(tree.clean()) || (tree.untracked() != null && tree.untracked() > 0)) {
+                throw blocked("working_tree_dirty", row, tree);
+            }
+        }
+        long nextGeneration = row.generation + 1;
+        jdbc.update("""
+                UPDATE workspaces SET snapshot_id=?, repository_id=?, commit_sha=?, binding_generation=?,
+                    runtime_generation=?, working_tree_generation=NULL, working_tree_head=NULL,
+                    working_tree_clean=NULL, working_tree_untracked=NULL, working_tree_summary=NULL,
+                    working_tree_at=NULL
+                WHERE id=?
+                """, baseline.snapshotId(), baseline.repositoryId(), baseline.commitSha(), baseline.generation(),
+                nextGeneration, id);
+        try {
+            jdbc.update("""
+                    INSERT INTO workspace_baseline_requests
+                      (request_id, workspace_id, project_id, actor_id, snapshot_id, expected_generation,
+                       applied_generation, status, created_at)
+                    VALUES (?,?,?,?,?,?,?,?,?)
+                    """, requestId.toString(), id, projectId, actor, baseline.snapshotId(), expectedGeneration,
+                    nextGeneration, "applied", LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
+        } catch (DuplicateKeyException e) {
+            Workspace raced = replay(projectId, actor, requestId, snapshotId, expectedGeneration, id);
+            if (raced != null) {
+                return raced;
+            }
+            throw new BusinessException(ErrorCode.RESOURCE_CONFLICT);
+        }
+        return read(id);
+    }
+
+    private Workspace replay(long projectId, long actor, UUID requestId, String snapshotId,
+            long expectedGeneration, String workspaceId) {
+        var existing = jdbc.query("""
+                SELECT snapshot_id, expected_generation, applied_generation
+                FROM workspace_baseline_requests
+                WHERE project_id=? AND actor_id=? AND request_id=?
+                """, (rs, n) -> Map.of(
+                        "snapshotId", rs.getString("snapshot_id"),
+                        "expectedGeneration", rs.getLong("expected_generation"),
+                        "appliedGeneration", Objects.requireNonNullElse(rs.getObject("applied_generation", Long.class), 0L)
+                ), projectId, actor, requestId.toString());
+        if (existing.isEmpty()) {
+            return null;
+        }
+        var first = existing.getFirst();
+        if (!snapshotId.equals(first.get("snapshotId"))
+                || expectedGeneration != (Long) first.get("expectedGeneration")) {
+            throw new BusinessException(ErrorCode.RESOURCE_CONFLICT);
+        }
+        Workspace current = read(workspaceId);
+        if (!snapshotId.equals(current.snapshotId()) || current.generation != (Long) first.get("appliedGeneration")) {
+            throw new BusinessException(ErrorCode.RESOURCE_CONFLICT);
+        }
+        return current;
+    }
+
+    @Transactional
+    public void reportWorkingTree(long server, String id, long generation, String headSha, boolean clean,
+            int untrackedCount, List<String> dirtyPaths) {
+        if (headSha == null || !headSha.matches("[0-9a-f]{40}") || untrackedCount < 0) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST_PARAMETER);
+        }
+        var runtime = runtime(server, id);
+        if (generation != runtime.generation()) {
+            throw new BusinessException(ErrorCode.RESOURCE_CONFLICT);
+        }
+        boolean actuallyClean = clean && untrackedCount == 0;
+        String summary = summarize(dirtyPaths);
+        jdbc.update("""
+                UPDATE workspaces SET working_tree_generation=?, working_tree_head=?, working_tree_clean=?,
+                    working_tree_untracked=?, working_tree_summary=?, working_tree_at=?
+                WHERE id=? AND server_id=?
+                """, generation, headSha, actuallyClean ? 1 : 0, untrackedCount, summary,
+                LocalDateTime.ofInstant(clock.instant(), ZoneOffset.UTC), id, server);
+    }
+
+    private Workspace lockActive(long projectId, String id) {
+        return jdbc.query("SELECT " + FIELDS + " FROM workspaces w WHERE w.id=? AND w.project_id=?"
+                        + " AND w.active=TRUE FOR UPDATE", ROW, id, projectId)
+                .stream().findFirst().orElseThrow(() -> new BusinessException(ErrorCode.RESOURCE_NOT_FOUND));
+    }
+
+    private Workspace read(String id) {
+        return jdbc.queryForObject("SELECT " + FIELDS + " FROM workspaces w WHERE w.id=?", ROW, id);
+    }
+
+    private boolean requiresWorkingTree(Workspace row) {
+        return row.snapshotId() != null || row.observedGeneration > 0
+                || "running".equals(row.observed) || "failed".equals(row.observed);
+    }
+
+    private record TreeState(Long generation, Boolean clean, Integer untracked, String summary, String head) { }
+
+    private TreeState workingTree(String id) {
+        return jdbc.query("""
+                SELECT working_tree_generation, working_tree_clean, working_tree_untracked,
+                       working_tree_summary, working_tree_head
+                FROM workspaces WHERE id=?
+                """, (rs, n) -> new TreeState(
+                        rs.getObject("working_tree_generation", Long.class),
+                        rs.getObject("working_tree_clean", Integer.class) == null ? null
+                                : rs.getInt("working_tree_clean") == 1,
+                        rs.getObject("working_tree_untracked", Integer.class),
+                        rs.getString("working_tree_summary"),
+                        rs.getString("working_tree_head")), id).getFirst();
+    }
+
+    private static BusinessException blocked(String reason, Workspace row, TreeState tree) {
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("reason", reason);
+        data.put("generation", row.generation);
+        data.put("expectedGeneration", row.generation);
+        if (tree != null) {
+            data.put("workingTreeGeneration", tree.generation());
+            data.put("clean", tree.clean());
+            data.put("untrackedCount", tree.untracked());
+            data.put("summary", tree.summary());
+            data.put("headSha", tree.head());
+        }
+        return new BusinessException(ErrorCode.WORKSPACE_BASELINE_BLOCKED, data);
+    }
+
+    private static String summarize(List<String> dirtyPaths) {
+        if (dirtyPaths == null || dirtyPaths.isEmpty()) {
+            return null;
+        }
+        List<String> clipped = new ArrayList<>();
+        for (String path : dirtyPaths) {
+            if (path == null || path.isBlank()) {
+                continue;
+            }
+            clipped.add(path.length() > 256 ? path.substring(0, 256) : path);
+            if (clipped.size() == 32) {
+                break;
+            }
+        }
+        if (clipped.isEmpty()) {
+            return null;
+        }
+        String joined = String.join("\n", clipped);
+        return joined.length() > 1024 ? joined.substring(0, 1024) : joined;
     }
 
     @Scheduled(fixedDelay = 300000, initialDelay = 300000)

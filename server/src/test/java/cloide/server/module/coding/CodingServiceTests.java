@@ -5,6 +5,8 @@ import static org.mockito.Mockito.*;
 
 import cloide.server.common.BusinessException;
 import cloide.server.module.project.service.ProjectAccess;
+import cloide.server.module.repository.SourceBaselineService;
+import cloide.server.module.repository.SourceSyncStore;
 import cloide.server.security.AuthenticatedUser;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Clock;
@@ -27,15 +29,17 @@ class CodingServiceTests {
     JdbcTemplate jdbc;
     CodingService service;
     TransactionTemplate tx;
-    final CodingController.Create request=new CodingController.Create(UUID.randomUUID(),4,"orders","a".repeat(40),"edit",null,false);
+    final CodingController.Create request=new CodingController.Create(UUID.randomUUID(),4,"orders","a".repeat(40),"edit",null,false,null);
 
     @BeforeEach void before() {
         var db=new JdbcDataSource();
         db.setURL("jdbc:h2:mem:"+UUID.randomUUID()+";MODE=MySQL;DB_CLOSE_DELAY=-1");
-        new ResourceDatabasePopulator(new ClassPathResource("db/migration/V43__project_coding_tasks.sql")).execute(db);
+        new ResourceDatabasePopulator(new ClassPathResource("db/migration/V43__project_coding_tasks.sql"),
+                new ClassPathResource("db/migration/V55__coding_snapshot_baselines.sql")).execute(db);
         jdbc=new JdbcTemplate(db);
         tx=new TransactionTemplate(new DataSourceTransactionManager(db));
-        service=new CodingService(jdbc,access,json,Clock.systemUTC());
+        service=new CodingService(jdbc,access,json,Clock.systemUTC(),
+                new SourceBaselineService(jdbc,access,new SourceSyncStore(jdbc)));
         when(access.principal()).thenReturn(new AuthenticatedUser(1L,"dev","user","approved",null,null));
         when(access.canRun(1,2,4)).thenReturn(true);
         id=UUID.fromString(commit(()->service.create(2,request)).taskId());

@@ -63,7 +63,7 @@ class ReleaseServiceTests {
     }
 
     private void successfulRun(String status) {
-        when(runs.read(1,runId)).thenReturn(new ProjectRun(runId,1,11,5,"orders","1".repeat(40),status,
+        when(runs.read(1,runId)).thenReturn(new ProjectRun(runId,1,11,5,"orders","1".repeat(40),null,status,
                 status.equals("succeeded") ? 0 : 1, "", null));
     }
 
