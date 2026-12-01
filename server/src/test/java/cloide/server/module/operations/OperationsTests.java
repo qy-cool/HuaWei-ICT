@@ -9,6 +9,8 @@ import cloide.server.module.alert.service.AlertTriggeredEvent;
 import cloide.server.module.alert.vo.AlertRecordVo;
 import cloide.server.module.coding.CodingService;
 import cloide.server.module.project.service.ProjectAccess;
+import cloide.server.module.repository.SourceBaselineService;
+import cloide.server.module.repository.SourceSyncStore;
 import cloide.server.module.release.ArtifactService;
 import cloide.server.module.release.ReleaseService;
 import cloide.server.security.AuthenticatedUser;
@@ -38,7 +40,7 @@ import org.springframework.transaction.annotation.*;
 class OperationsTests {
     @Configuration
     @EnableTransactionManagement
-    @Import({OperationsService.class,OperationsController.class,ReleaseService.class,CodingService.class,ProjectAccess.class})
+    @Import({OperationsService.class,OperationsController.class,ReleaseService.class,CodingService.class,ProjectAccess.class,SourceBaselineService.class,SourceSyncStore.class})
     static class Config {
         @Bean(destroyMethod="shutdown") EmbeddedDatabase source() {
             var db = new EmbeddedDatabaseBuilder().setType(EmbeddedDatabaseType.H2).generateUniqueName(true).build();
@@ -48,7 +50,7 @@ class OperationsTests {
             j.execute("CREATE TABLE users(id BIGINT PRIMARY KEY,role VARCHAR,review_status VARCHAR)");
             var migrations = new ResourceDatabasePopulator();
             for (String file : List.of("V38__project_members_environments_and_nodes.sql","V42__project_artifacts_and_releases.sql",
-                    "V43__project_coding_tasks.sql","V49__project_alert_maintenance.sql")) {
+                    "V43__project_coding_tasks.sql","V49__project_alert_maintenance.sql","V55__coding_snapshot_baselines.sql")) {
                 migrations.addScript(new ClassPathResource("db/migration/"+file));
             }
             migrations.execute(db);

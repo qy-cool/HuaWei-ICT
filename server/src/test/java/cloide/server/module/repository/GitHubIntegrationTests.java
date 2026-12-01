@@ -58,7 +58,7 @@ class GitHubIntegrationTests {
         server.start();
         var app=new GitHubApp(json,Clock.systemUTC(),URI.create("http://127.0.0.1:"+server.getAddress().getPort()),
                 "91",pem.toString(),17,"acme","acme/template","fixture-secret");
-        var task=new CodingService.Task(taskId.toString(),1,11,5,"orders",BASE,"change","build",false,"ready_for_review",2,null,null);
+        var task=new CodingService.Task(taskId.toString(),1,11,5,"orders",BASE,"change","build",false,"ready_for_review",2,null,null,null);
         when(coding.get(1,taskId)).thenReturn(task);
         when(coding.events(1,taskId,0)).thenReturn(List.of(new CodingService.Event(1,json.valueToTree(Map.of(
                 "type","change","path","hello.txt","beforeHash","missing","afterHash",GitHubApp.sha("done".getBytes()),"content","done")))));

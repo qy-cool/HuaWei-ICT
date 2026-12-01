@@ -181,7 +181,7 @@ public class OperationsService {
                 String prompt = "调查告警 " + alertId + "（" + detail.alert.metric + "），核实与发布 " + source
                         + " 的关系，为确认的缺陷添加回归测试并提出修复。操作者说明：" + reason;
                 yield coding.create(project,new CodingController.Create(childRequest,req.buildNode(),change.repository,
-                        change.commitSha,prompt,"build",false)).taskId();
+                        change.commitSha,prompt,"build",false,null)).taskId();
             }
             case "rollback" -> releases.rollback(project,detail.alert.environment,source,new ReleaseService.Retry(childRequest)).id();
             case "confirm_cause" -> null;
