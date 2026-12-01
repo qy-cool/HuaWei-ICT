@@ -148,4 +148,13 @@ class CredentialCipherTests {
                 IllegalStateException.class,
                 () -> credentialCipher.decryptToCharArray(SERVER_ID + 1, CREDENTIAL_TYPE, envelope));
     }
+
+    @Test
+    void projectEnvelopeIsIsolatedFromUserAndOtherProjects() {
+        String envelope = credentialCipher.encryptForProject(7L, "project-model-key");
+        assertTrue(envelope.startsWith("v1:"));
+        assertEquals("project-model-key", credentialCipher.decryptForProject(7L, envelope));
+        assertThrows(IllegalStateException.class, () -> credentialCipher.decryptForProject(8L, envelope));
+        assertThrows(IllegalStateException.class, () -> credentialCipher.decryptForUser(7L, envelope));
+    }
 }

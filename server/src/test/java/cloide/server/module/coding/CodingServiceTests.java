@@ -39,7 +39,7 @@ class CodingServiceTests {
         jdbc=new JdbcTemplate(db);
         tx=new TransactionTemplate(new DataSourceTransactionManager(db));
         service=new CodingService(jdbc,access,json,Clock.systemUTC(),
-                new SourceBaselineService(jdbc,access,new SourceSyncStore(jdbc)));
+                new SourceBaselineService(jdbc,access,new SourceSyncStore(jdbc)),null);
         when(access.principal()).thenReturn(new AuthenticatedUser(1L,"dev","user","approved",null,null));
         when(access.canRun(1,2,4)).thenReturn(true);
         id=UUID.fromString(commit(()->service.create(2,request)).taskId());
