@@ -1,0 +1,180 @@
+{
+  "suiteVersion": "orders-eval-v1-proposal",
+  "status": "proposal-pending-captain-review",
+  "targetProject": "examples/orders",
+  "syntheticSeed": 20261202,
+  "metrics": [
+    "completion_rate",
+    "test_pass_rate",
+    "avg_human_interventions",
+    "avg_tokens_per_task",
+    "avg_time_to_mergeable_seconds"
+  ],
+  "tasks": [
+    {
+      "id": "T1-01",
+      "category": "T1",
+      "categoryName": "业务功能",
+      "title": "订单列表支持按状态过滤并校验非法状态",
+      "difficulty": "easy",
+      "mode": "build",
+      "plan": false,
+      "allowedFiles": [
+        "api/src/main/java/org/cloide/orders/Orders.java",
+        "api/src/main/java/org/cloide/orders/OrdersApi.java",
+        "api/src/test/java/org/cloide/orders/OrdersTest.java"
+      ],
+      "prompt": "为 GET /api/orders 增加可选查询参数 status（允许 pending、shipped、cancelled）。缺省时保持返回最近 100 条订单；传入非法 status 时返回 HTTP 400。同步在 OrdersTest 补充按状态过滤与非法状态拒绝的单元测试。",
+      "verificationCommand": "mvn -B -ntp test",
+      "acceptanceCriteria": [
+        "GET /api/orders 不传 status 行为不变",
+        "传入 pending/shipped/cancelled 仅返回匹配状态订单",
+        "传入未知状态返回 400 BAD_REQUEST",
+        "OrdersTest 新增测试全部通过"
+      ]
+    },
+    {
+      "id": "T1-02",
+      "category": "T1",
+      "categoryName": "业务功能",
+      "title": "增加订单状态汇总统计接口与领域查询",
+      "difficulty": "medium",
+      "mode": "build",
+      "plan": false,
+      "allowedFiles": [
+        "api/src/main/java/org/cloide/orders/Orders.java",
+        "api/src/main/java/org/cloide/orders/OrdersApi.java",
+        "api/src/test/java/org/cloide/orders/OrdersTest.java"
+      ],
+      "prompt": "在 Orders 新增 summary() 方法并在 OrdersApi 暴露 GET /api/orders/summary，返回 pending、shipped、cancelled 三种状态的计数及 total 总数（空库时均返回 0）。在 OrdersTest 中补充覆盖空库与多状态混合数据的单元测试。",
+      "verificationCommand": "mvn -B -ntp test",
+      "acceptanceCriteria": [
+        "GET /api/orders/summary 返回 pending/shipped/cancelled/total 四个非负整数",
+        "空库时四项计数均为 0",
+        "状态流转后统计计数与 orders 表一致",
+        "OrdersTest 全部通过"
+      ]
+    },
+    {
+      "id": "T2-01",
+      "category": "T2",
+      "categoryName": "边界与并发",
+      "title": "领域层补强商品名空白与超长边界校验",
+      "difficulty": "easy",
+      "mode": "build",
+      "plan": false,
+      "allowedFiles": [
+        "api/src/main/java/org/cloide/orders/Orders.java",
+        "api/src/test/java/org/cloide/orders/OrdersTest.java"
+      ],
+      "prompt": "在 Orders.create(String item) 内部增加领域层防卫校验：item 为 null、去除首尾空白后为空或长度超过 120 时抛出 400 ResponseStatusException，且不写入 orders 与 order_outbox 表。在 OrdersTest 补齐空白、超长与恰好 120 字符的边界用例。",
+      "verificationCommand": "mvn -B -ntp test",
+      "acceptanceCriteria": [
+        "null/纯空白/121 字符均抛 400 且无落库记录",
+        "120 字符有效商品名正常创建并写入 1 条 outbox",
+        "既有 OrdersTest 用例无回归"
+      ]
+    },
+    {
+      "id": "T2-02",
+      "category": "T2",
+      "categoryName": "边界与并发",
+      "title": "状态机重复发货幂等与非法迁移边界覆盖",
+      "difficulty": "medium",
+      "mode": "build",
+      "plan": false,
+      "allowedFiles": [
+        "api/src/main/java/org/cloide/orders/Orders.java",
+        "api/src/test/java/org/cloide/orders/OrdersTest.java"
+      ],
+      "prompt": "核查 Orders.transition 对不存在订单 ID（404）、非法目标状态（409）、重复发货幂等（版本号保持 2 且不新增 outbox）以及已取消订单再发货（409）的处理，确保行为一致并在 OrdersTest 中补齐全部断言。",
+      "verificationCommand": "mvn -B -ntp test",
+      "acceptanceCriteria": [
+        "不存在订单 ID 返回 404",
+        "非法目标状态返回 409 且原版本不变",
+        "重复 shipped 保持版本 2 且 outbox 总数为 2",
+        "OrdersTest 全绿"
+      ]
+    },
+    {
+      "id": "T3-01",
+      "category": "T3",
+      "categoryName": "缓存一致性",
+      "title": "订单状态迁移后清理旧版本缓存键并验证回源",
+      "difficulty": "medium",
+      "mode": "build",
+      "plan": false,
+      "allowedFiles": [
+        "api/src/main/java/org/cloide/orders/OrdersApi.java",
+        "api/src/test/java/org/cloide/orders/OrdersTest.java"
+      ],
+      "prompt": "在 OrdersApi 的 cancel 与 ship 接口成功完成状态迁移后，尽力删除旧版本号对应的 Redis 缓存键 orders:{id}:{updated.version()-1}（Redis 异常时降级忽略，不得影响状态迁移返回）。补充针对 OrdersApi 缓存命中、迁移后旧键清理与新版本回源的单元测试。",
+      "verificationCommand": "mvn -B -ntp test",
+      "acceptanceCriteria": [
+        "状态迁移成功后触发旧版本缓存键删除",
+        "Redis 抛出 DataAccessException 时接口仍返回更新后的订单",
+        "读取详情时按新版本号写入并命中对应缓存键"
+      ]
+    },
+    {
+      "id": "T3-02",
+      "category": "T3",
+      "categoryName": "缓存一致性",
+      "title": "缓存脏数据与版本失配自动回源修复测试",
+      "difficulty": "medium",
+      "mode": "build",
+      "plan": false,
+      "allowedFiles": [
+        "api/src/main/java/org/cloide/orders/OrdersApi.java",
+        "api/src/test/java/org/cloide/orders/OrdersTest.java"
+      ],
+      "prompt": "验证 OrdersApi.get(id) 在 Redis 返回非法 JSON 或缓存中订单 ID/版本号与数据库当前版本不匹配时，能自动回源数据库返回准确订单并用正确 JSON 覆写当前版本缓存。为这两类故障场景编写确定性单元测试。",
+      "verificationCommand": "mvn -B -ntp test",
+      "acceptanceCriteria": [
+        "缓存含非法 JSON 时不抛 500，回源数据库并重写缓存",
+        "缓存内版本号或 ID 不一致时拒绝采用脏缓存并回源刷新",
+        "单测不依赖外部真实 Redis 进程"
+      ]
+    },
+    {
+      "id": "T4-01",
+      "category": "T4",
+      "categoryName": "消息幂等",
+      "title": "订单事件消费按 eventId 幂等去重单测与容错",
+      "difficulty": "easy",
+      "mode": "build",
+      "plan": false,
+      "allowedFiles": [
+        "api/src/main/java/org/cloide/orders/OrderEvents.java",
+        "api/src/test/java/org/cloide/orders/OrdersTest.java"
+      ],
+      "prompt": "为 OrderEvents.consume(String body) 增加覆盖重复投递同一 eventId 的单元测试（使用内存 H2 PostgreSQL 模式），断言连续消费两次同一事件后 order_event_receipts 仅存 1 条记录；若载荷缺少 eventId 显式拒绝且不落库。",
+      "verificationCommand": "mvn -B -ntp test",
+      "acceptanceCriteria": [
+        "相同 eventId 消费两次后 order_event_receipts 计数为 1",
+        "不同 eventId 分别记账",
+        "eventId 为 null 时显式抛异常且不写入回执表"
+      ]
+    },
+    {
+      "id": "T4-02",
+      "category": "T4",
+      "categoryName": "消息幂等",
+      "title": "Outbox 发送未获 Broker 确认时保留待发状态",
+      "difficulty": "hard",
+      "mode": "build",
+      "plan": false,
+      "allowedFiles": [
+        "api/src/main/java/org/cloide/orders/OrderEvents.java",
+        "api/src/test/java/org/cloide/orders/OrdersTest.java"
+      ],
+      "prompt": "为 OrderEvents.publish() 增加对 Broker Nack（ack=false）与正常 Ack（ack=true）两条路径的确定性单元测试：未获确认时抛出异常且 order_outbox.sent 保持 false，确认后才置为 true，并在后续重跑 publish() 时成功补发。",
+      "verificationCommand": "mvn -B -ntp test",
+      "acceptanceCriteria": [
+        "Nack 时抛异常且 order_outbox.sent 仍为 false",
+        "Ack 成功时 order_outbox.sent 更新为 true",
+        "单测使用可插拔模拟 RabbitTemplate，不依赖外部 RabbitMQ 进程"
+      ]
+    }
+  ]
+}
