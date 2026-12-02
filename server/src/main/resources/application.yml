@@ -75,6 +75,23 @@ cloide:
   engineering:
     recovery: ${ENGINEERING_RECOVERY_MODE:false}
     cluster-connections: ${ENGINEERING_CLUSTER_CONNECTIONS:false}
+  artifacts:
+    # 制品内容寻址存储：默认 local（本地持久目录）；多实例或云端托管可切换为 s3（兼容华为云 OBS、MinIO、AWS S3）。
+    storage: ${CLOIDE_ARTIFACTS_STORAGE:local}
+    directory: ${CLOIDE_ARTIFACTS_DIRECTORY:./data/artifacts}
+    max-bytes: ${CLOIDE_ARTIFACTS_MAX_BYTES:134217728}
+    s3:
+      endpoint: ${CLOIDE_ARTIFACTS_S3_ENDPOINT:}
+      region: ${CLOIDE_ARTIFACTS_S3_REGION:cn-north-4}
+      bucket: ${CLOIDE_ARTIFACTS_S3_BUCKET:}
+      prefix: ${CLOIDE_ARTIFACTS_S3_PREFIX:artifacts}
+      access-key: ${CLOIDE_ARTIFACTS_S3_ACCESS_KEY:}
+      secret-key: ${CLOIDE_ARTIFACTS_S3_SECRET_KEY:}
+      path-style: ${CLOIDE_ARTIFACTS_S3_PATH_STYLE:false}
+      # 默认强制 HTTPS；仅本机回环或受控内网联调可显式放宽。
+      allow-insecure-http: ${CLOIDE_ARTIFACTS_S3_ALLOW_INSECURE_HTTP:false}
+      connect-timeout-seconds: ${CLOIDE_ARTIFACTS_S3_CONNECT_TIMEOUT_SECONDS:10}
+      request-timeout-seconds: ${CLOIDE_ARTIFACTS_S3_REQUEST_TIMEOUT_SECONDS:120}
   jwt:
     secret: ${JWT_SECRET:}
     expire-hours: ${JWT_EXPIRE_HOURS:72}
