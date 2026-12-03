@@ -64,7 +64,7 @@ class S3CompatibleObjectClientTests {
         Clock fixed = Clock.fixed(Instant.parse("2026-12-02T08:00:00Z"), ZoneOffset.UTC);
 
         var obsVirtual = new S3CompatibleObjectClient(new S3ObjectStorageConfig(
-                "https://obs.cn-north-4.myhuaweicloud.com", "cn-north-4", "cloide-prod",
+                "https://obs.cn-north-4.myhuaweicloud.com:443", "cn-north-4", "cloide-prod",
                 "artifacts", "AKIAEXAMPLE", "SECRETEXAMPLE", false, false, 10, 60), fixed);
         URI virtualUri = obsVirtual.buildUri(obsVirtual.objectKey("ab/" + "a".repeat(64) + "/blob"));
         assertEquals("https://cloide-prod.obs.cn-north-4.myhuaweicloud.com/artifacts/ab/" + "a".repeat(64) + "/blob",

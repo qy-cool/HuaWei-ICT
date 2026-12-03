@@ -100,6 +100,10 @@ public class S3CompatibleObjectClient {
         if (contentSha256 == null || !contentSha256.matches("[0-9a-f]{64}")) {
             throw new BusinessException(ErrorCode.INVALID_REQUEST_PARAMETER);
         }
+        long actualLength = java.nio.file.Files.size(file);
+        if (actualLength != contentLength) {
+            throw new IOException("staging file length mismatch: expected=" + contentLength + ", actual=" + actualLength);
+        }
         URI uri = buildUri(key);
         SignedRequest signed = sign("PUT", uri, contentSha256, "application/octet-stream");
         HttpRequest request = applySignedHeaders(HttpRequest.newBuilder(uri), signed)
@@ -159,7 +163,11 @@ public class S3CompatibleObjectClient {
         String fullPath = config.pathStyle()
                 ? basePath + "/" + encodeSegment(config.bucket()) + "/" + encodedKey
                 : basePath + "/" + encodedKey;
-        String portPart = base.getPort() >= 0 ? ":" + base.getPort() : "";
+        int port = base.getPort();
+        boolean isDefaultPort = port < 0
+                || ("https".equalsIgnoreCase(base.getScheme()) && port == 443)
+                || ("http".equalsIgnoreCase(base.getScheme()) && port == 80);
+        String portPart = isDefaultPort ? "" : ":" + port;
         return URI.create(base.getScheme() + "://" + host + portPart + fullPath);
     }
 
