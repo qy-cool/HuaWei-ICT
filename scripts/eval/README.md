@@ -28,6 +28,7 @@ CLOIDE_TOKEN=<JWT> python3 scripts/eval/run-ai-coding-eval.py \
   --mode live \
   --base-url https://SERVER_IP_OR_DOMAIN/cloide \
   --project-id 1 \
+  --server-id 11 \
   --repository orders \
   --base-sha <40位提交SHA> \
   --model-label "Huawei-MaaS/<model>" \

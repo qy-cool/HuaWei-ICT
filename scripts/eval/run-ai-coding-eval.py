@@ -5,13 +5,13 @@ Cloide 订单工程 AI 编码任务评测执行器。
 用途：
   - 加载 scripts/eval/orders-tasks.json 固定任务集与合成种子摘要；
   - 支持 --mode dry-run（内置确定性回环演练，仅验证评测脚本与报告生成链路，不作为 AI 模型效果结论）；
-  - 支持 --mode live（对接真实 Cloide 中控 API + 已配置的模型端点/华为云 MaaS，统计 5 项实测指标）；
+  - 支持 --mode live（严格对齐 docs/openapi/openapi-coding.json 与 B1 openapi-gateway.json 契约对接运行中中控）；
   - 按 docs/competition/可量化效果.md 第 3 节落档模板自动生成 Markdown 评测报告与 JSON 明细。
 
 示例：
   python3 scripts/eval/run-ai-coding-eval.py --mode dry-run --output-md /tmp/dry-run-eval.md
   CLOIDE_TOKEN=*** python3 scripts/eval/run-ai-coding-eval.py --mode live \
-      --base-url https://SERVER_IP_OR_DOMAIN/cloide --project-id 1 \
+      --base-url https://SERVER_IP_OR_DOMAIN/cloide --project-id 1 --server-id 11 \
       --repository orders --base-sha <40-hex-sha> --model-label "Huawei-MaaS/DeepSeek-V3" \
       --output-md docs/logs/20261202-AI编码评测.md
 """
@@ -28,13 +28,16 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from pathlib import Path
 from typing import Any
 
 from seed_orders_data import generate_dataset
 
-TERMINAL_STATES = {"ready_for_review", "completed", "succeeded", "failed", "cancelled", "rejected"}
-REVIEWABLE_STATES = {"ready_for_review", "completed", "succeeded"}
+# 严格对齐 docs/openapi/openapi-coding.json Task.status 枚举
+TERMINAL_STATES = {"ready_for_review", "cancelled", "uncertain", "failed"}
+REVIEWABLE_STATES = {"ready_for_review"}
+VALID_MODES = {"build", "guarded", "yolo"}
 
 
 def _opener_for(url: str) -> urllib.request.OpenerDirector:
@@ -44,7 +47,7 @@ def _opener_for(url: str) -> urllib.request.OpenerDirector:
     return urllib.request.build_opener()
 
 
-def _api_request(base_url: str, token: str, method: str, path: str, payload: dict[str, Any] | None = None, timeout: int = 30) -> dict[str, Any]:
+def _api_request(base_url: str, token: str, method: str, path: str, payload: dict[str, Any] | None = None, timeout: int = 30) -> Any:
     url = base_url.rstrip("/") + path
     body = json.dumps(payload).encode("utf-8") if payload is not None else None
     headers = {
@@ -57,7 +60,7 @@ def _api_request(base_url: str, token: str, method: str, path: str, payload: dic
     with _opener_for(url).open(req, timeout=timeout) as resp:
         raw = resp.read().decode("utf-8", errors="replace")
         parsed = json.loads(raw) if raw else {}
-        return parsed.get("data", parsed) if isinstance(parsed, dict) else {"raw": parsed}
+        return parsed.get("data", parsed) if isinstance(parsed, dict) else parsed
 
 
 def detect_git_sha(repo_root: Path) -> str:
@@ -94,63 +97,102 @@ def run_live_task(
     base_url: str,
     token: str,
     project_id: int,
+    server_id: int,
     repository: str,
     base_sha: str,
+    snapshot_id: str,
     task: dict[str, Any],
     poll_interval: float,
     task_timeout: int,
     auto_approve: bool,
 ) -> dict[str, Any]:
     started = time.perf_counter()
-    created = _api_request(
-        base_url,
-        token,
-        "POST",
-        f"/api/projects/{project_id}/coding-tasks",
-        {
-            "repository": repository,
-            "baseSha": base_sha,
-            "prompt": task["prompt"],
-            "mode": task.get("mode", "build"),
-            "plan": bool(task.get("plan", False)),
-            "allowedFiles": task.get("allowedFiles", []),
-        },
-    )
-    coding_task_id = str(created.get("id") or created.get("taskId") or "")
-    if not coding_task_id:
-        raise RuntimeError(f"创建编码任务响应缺少任务 ID: {created}")
+    mode = str(task.get("mode", "build"))
+    if mode not in VALID_MODES:
+        raise ValueError(f"unsupported coding task mode: {mode}")
+
+    # 严格对齐 openapi-coding.json Create schema（required: requestId, serverId, prompt）
+    create_body: dict[str, Any] = {
+        "requestId": str(uuid.uuid4()),
+        "serverId": server_id,
+        "prompt": task["prompt"],
+        "mode": mode,
+        "plan": bool(task.get("plan", False)),
+    }
+    if snapshot_id:
+        create_body["snapshotId"] = snapshot_id
+    if repository and base_sha:
+        create_body["repository"] = repository
+        create_body["baseSha"] = base_sha
+
+    created = _api_request(base_url, token, "POST", f"/api/projects/{project_id}/coding-tasks", create_body)
+    if not isinstance(created, dict) or not created.get("taskId"):
+        raise RuntimeError(f"创建编码任务响应缺少 taskId: {created}")
+    coding_task_id = str(created["taskId"])
 
     approvals = 0
     seen_approvals: set[str] = set()
     status = str(created.get("status", "queued"))
     detail: dict[str, Any] = created
+    last_seq = 0
+    changed_paths: list[str] = []
 
     deadline = started + task_timeout
     while status not in TERMINAL_STATES and time.perf_counter() < deadline:
         time.sleep(poll_interval)
-        detail = _api_request(base_url, token, "GET", f"/api/projects/{project_id}/coding-tasks/{coding_task_id}")
-        status = str(detail.get("status", status))
-        events_resp = _api_request(base_url, token, "GET", f"/api/projects/{project_id}/coding-tasks/{coding_task_id}/events")
-        events = events_resp.get("items", events_resp) if isinstance(events_resp, dict) else events_resp
-        if isinstance(events, list):
-            for ev in events:
-                if not isinstance(ev, dict):
-                    continue
-                ev_type = str(ev.get("eventType") or ev.get("type") or "")
-                approval_id = str(ev.get("approvalId") or "")
-                if ev_type == "approval_requested" and approval_id and approval_id not in seen_approvals:
-                    seen_approvals.add(approval_id)
-                    if auto_approve:
-                        _api_request(
-                            base_url,
-                            token,
-                            "POST",
-                            f"/api/projects/{project_id}/coding-tasks/{coding_task_id}/approvals/{approval_id}",
-                            {"decision": "approved", "comment": "orders-eval runner approved proposal"},
-                        )
-                        approvals += 1
+        detail_resp = _api_request(base_url, token, "GET", f"/api/projects/{project_id}/coding-tasks/{coding_task_id}")
+        if isinstance(detail_resp, dict):
+            detail = detail_resp
+            status = str(detail.get("status", status))
 
-    # 优先读取 B1 网关真实用量接口（尚未合入 B1 时优雅降级为 0）
+        events_resp = _api_request(
+            base_url,
+            token,
+            "GET",
+            f"/api/projects/{project_id}/coding-tasks/{coding_task_id}/events?after={last_seq}",
+        )
+        events = events_resp if isinstance(events_resp, list) else []
+        for row in events:
+            if not isinstance(row, dict):
+                continue
+            seq = int(row.get("seq", last_seq))
+            if seq > last_seq:
+                last_seq = seq
+            payload = row.get("event") if isinstance(row.get("event"), dict) else {}
+            ev_type = str(payload.get("type") or "")
+            if ev_type in {"change", "patch"} and payload.get("path"):
+                path_val = str(payload["path"])
+                if path_val not in changed_paths:
+                    changed_paths.append(path_val)
+            approval_id = str(payload.get("approvalId") or "")
+            if ev_type == "approval" and approval_id and approval_id not in seen_approvals:
+                seen_approvals.add(approval_id)
+                if auto_approve:
+                    # 严格对齐 openapi-coding.json POST /coding-tasks/{taskId}/decision ({approvalId, allow})
+                    _api_request(
+                        base_url,
+                        token,
+                        "POST",
+                        f"/api/projects/{project_id}/coding-tasks/{coding_task_id}/decision",
+                        {"approvalId": approval_id, "allow": True},
+                    )
+                    approvals += 1
+
+        # 兜底：若事件分页尚未拉到但任务详情已处于 awaiting_approval 且带 approvalId
+        pending_approval = str(detail.get("approvalId") or "")
+        if status == "awaiting_approval" and pending_approval and pending_approval not in seen_approvals:
+            seen_approvals.add(pending_approval)
+            if auto_approve:
+                _api_request(
+                    base_url,
+                    token,
+                    "POST",
+                    f"/api/projects/{project_id}/coding-tasks/{coding_task_id}/decision",
+                    {"approvalId": pending_approval, "allow": True},
+                )
+                approvals += 1
+
+    # 优先读取 B1 网关真实用量接口（严格对齐 openapi-gateway.json Usage.budget）
     prompt_tokens = 0
     completion_tokens = 0
     try:
@@ -160,26 +202,29 @@ def run_live_task(
             "GET",
             f"/api/projects/{project_id}/coding-tasks/{coding_task_id}/model-usage",
         )
-        prompt_tokens = int(usage.get("totalInputTokens") or usage.get("promptTokens") or 0)
-        completion_tokens = int(usage.get("totalOutputTokens") or usage.get("completionTokens") or 0)
+        if isinstance(usage, dict):
+            budget = usage.get("budget") if isinstance(usage.get("budget"), dict) else usage
+            prompt_tokens = int(budget.get("usedInputTokens") or 0)
+            completion_tokens = int(budget.get("usedOutputTokens") or 0)
     except urllib.error.HTTPError:
         pass
 
     elapsed = round(time.perf_counter() - started, 2)
     reviewable = status in REVIEWABLE_STATES
-    test_passed = bool(detail.get("testPassed", False))
+    patch_summary = f"{len(changed_paths)} 文件变更" if changed_paths else "-"
     return {
         "taskId": coding_task_id,
         "benchmarkId": task["id"],
         "category": task["category"],
         "title": task["title"],
         "prompt": task["prompt"],
-        "baseSha": base_sha,
+        "baseSha": str(detail.get("baseSha") or base_sha or ""),
         "status": status,
         "reviewablePatch": reviewable,
-        "testPassed": test_passed,
-        "patchSummary": str(detail.get("diffSummary") or detail.get("summary") or "-"),
-        "testReportRef": str(detail.get("testRunId") or "待关联节点测试作业"),
+        # 编码任务进入 ready_for_review 后仍须由独立测试作业（/api/projects/{id}/runs）复验，不把模型结束直接判为测试通过
+        "testPassed": False,
+        "patchSummary": patch_summary,
+        "testReportRef": "待经 /api/projects/{projectId}/runs 隔离节点测试回填",
         "approvals": approvals,
         "promptTokens": prompt_tokens,
         "completionTokens": completion_tokens,
@@ -193,6 +238,8 @@ def summarize_metrics(records: list[dict[str, Any]]) -> dict[str, Any]:
     if total == 0:
         return {
             "totalTasks": 0,
+            "completedTasks": 0,
+            "passedTasks": 0,
             "completionRate": 0.0,
             "testPassRate": 0.0,
             "avgHumanInterventions": 0.0,
@@ -282,8 +329,10 @@ def main() -> int:
     parser.add_argument("--base-url", default=os.environ.get("CLOIDE_BASE_URL", "http://127.0.0.1:18080"))
     parser.add_argument("--token", default=os.environ.get("CLOIDE_TOKEN", ""))
     parser.add_argument("--project-id", type=int, default=1)
-    parser.add_argument("--repository", default="orders")
+    parser.add_argument("--server-id", type=int, default=0, help="live 模式下必填：目标编码节点 serverId")
+    parser.add_argument("--repository", default="")
     parser.add_argument("--base-sha", default="")
+    parser.add_argument("--snapshot-id", default="", help="可选 A1 提交快照 UUID（可替代 repository+base-sha）")
     parser.add_argument("--model-label", default="loopback-dry-run")
     parser.add_argument("--poll-interval", type=float, default=2.0)
     parser.add_argument("--task-timeout", type=int, default=600)
@@ -301,8 +350,13 @@ def main() -> int:
         for task in suite["tasks"]:
             records.append(run_dry_run_task(task))
     else:
-        if not args.token or len(args.base_sha) != 40:
-            print("错误：live 模式必须提供 --token（或 CLOIDE_TOKEN）与 40 位 --base-sha。", file=sys.stderr)
+        has_repo_sha = bool(args.repository and len(args.base_sha) == 40)
+        if not args.token or args.server_id <= 0 or (not args.snapshot_id and not has_repo_sha):
+            print(
+                "错误：live 模式必须提供 --token（或 CLOIDE_TOKEN）、--server-id (>0)，"
+                "以及 --snapshot-id 或 (--repository 与 40 位 --base-sha)。",
+                file=sys.stderr,
+            )
             return 2
         for task in suite["tasks"]:
             records.append(
@@ -310,8 +364,10 @@ def main() -> int:
                     args.base_url,
                     args.token,
                     args.project_id,
+                    args.server_id,
                     args.repository,
                     args.base_sha,
+                    args.snapshot_id,
                     task,
                     args.poll_interval,
                     args.task_timeout,
