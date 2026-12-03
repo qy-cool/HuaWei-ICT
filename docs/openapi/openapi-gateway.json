@@ -1,0 +1,560 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "编码模型统一出口",
+    "version": "0.1.0",
+    "description": "B1 项目级编码模型网关：配置上游 OpenAI 兼容端点与密文密钥，向编码任务签发短时租约，并由中控代理 Chat Completions（含流式）。用量账本只记录模型、token 与状态，不保存提示词或输出正文。项目策略与用量接口使用 camelCase 与统一 ApiResponse 信封；代理出口遵循 OpenAI Chat Completions 字段。"
+  },
+  "paths": {
+    "/api/projects/{projectId}/model-gateway": {
+      "get": {
+        "operationId": "getProjectModelGateway",
+        "summary": "读取项目编码模型网关策略（项目成员可读，密钥仅掩码）",
+        "tags": [
+          "model-gateway"
+        ],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Policy"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "缺少有效凭据"
+          },
+          "403": {
+            "description": "已认证但无权"
+          },
+          "404": {
+            "description": "项目不存在、调用方不可见，或尚未配置网关"
+          }
+        }
+      },
+      "put": {
+        "operationId": "putProjectModelGateway",
+        "summary": "写入项目编码模型网关策略（负责人或平台管理员；requestId 幂等，expectedVersion 乐观锁）",
+        "tags": [
+          "model-gateway"
+        ],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Upsert"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Policy"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "参数非法或缺少密钥"
+          },
+          "401": {
+            "description": "缺少有效凭据"
+          },
+          "403": {
+            "description": "非负责人或管理员"
+          },
+          "404": {
+            "description": "项目不存在或调用方不可见"
+          },
+          "409": {
+            "description": "幂等参数冲突或版本不匹配（40916）"
+          }
+        }
+      }
+    },
+    "/api/projects/{projectId}/coding-tasks/{taskId}/model-usage": {
+      "get": {
+        "operationId": "getCodingTaskModelUsage",
+        "summary": "读取编码任务的实际模型用量（项目成员可读，不含提示词或输出）",
+        "tags": [
+          "model-gateway"
+        ],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "taskId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/Usage"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "缺少有效凭据"
+          },
+          "403": {
+            "description": "已认证但无权"
+          },
+          "404": {
+            "description": "项目或任务不存在，或调用方不可见"
+          }
+        }
+      }
+    },
+    "/api/model-gateway/v1/chat/completions": {
+      "post": {
+        "operationId": "proxyChatCompletions",
+        "summary": "以任务租约代理上游 Chat Completions（支持流式；不是用户 JWT，响应不走 ApiResponse 信封）",
+        "tags": [
+          "model-gateway"
+        ],
+        "security": [
+          {
+            "leaseBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "上游成功响应（application/json 或 text/event-stream）"
+          },
+          "400": {
+            "description": "请求体非法"
+          },
+          "401": {
+            "description": "租约令牌无效、过期或已吊销（40101）"
+          },
+          "403": {
+            "description": "试图改写租约冻结的模型（40304）"
+          },
+          "409": {
+            "description": "项目未启用网关（40916）"
+          },
+          "429": {
+            "description": "任务预算耗尽（42908）"
+          },
+          "502": {
+            "description": "上游不可用"
+          },
+          "504": {
+            "description": "上游超时"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      },
+      "leaseBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "编码任务短时租约，前缀 clg_"
+      }
+    },
+    "schemas": {
+      "Policy": {
+        "type": "object",
+        "required": [
+          "projectId",
+          "version",
+          "requestId",
+          "enabled",
+          "model",
+          "baseUrl",
+          "apiKeyMasked",
+          "allowInsecureHttp",
+          "sourceFiles",
+          "maxInputTokens",
+          "maxOutputTokens",
+          "maxRounds",
+          "requestTimeoutSeconds",
+          "leaseTtlSeconds"
+        ],
+        "properties": {
+          "projectId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "baseUrl": {
+            "type": "string",
+            "maxLength": 512
+          },
+          "apiKeyMasked": {
+            "type": "string",
+            "description": "仅末四位，永不回传明文"
+          },
+          "allowInsecureHttp": {
+            "type": "boolean"
+          },
+          "sourceFiles": {
+            "type": "array",
+            "maxItems": 32,
+            "items": {
+              "type": "string",
+              "maxLength": 240
+            }
+          },
+          "maxInputTokens": {
+            "type": "integer"
+          },
+          "maxOutputTokens": {
+            "type": "integer"
+          },
+          "maxRounds": {
+            "type": "integer"
+          },
+          "requestTimeoutSeconds": {
+            "type": "integer"
+          },
+          "leaseTtlSeconds": {
+            "type": "integer"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Upsert": {
+        "type": "object",
+        "required": [
+          "requestId",
+          "model",
+          "baseUrl",
+          "sourceFiles",
+          "maxInputTokens",
+          "maxOutputTokens",
+          "maxRounds",
+          "requestTimeoutSeconds",
+          "leaseTtlSeconds"
+        ],
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "nullable": true,
+            "description": "更新已有策略时必填，须等于当前 version"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "model": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "baseUrl": {
+            "type": "string",
+            "maxLength": 512
+          },
+          "apiKey": {
+            "type": "string",
+            "maxLength": 512,
+            "writeOnly": true,
+            "description": "空白表示保留已存密钥"
+          },
+          "allowInsecureHttp": {
+            "type": "boolean",
+            "default": false
+          },
+          "sourceFiles": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 32,
+            "items": {
+              "type": "string",
+              "maxLength": 240
+            }
+          },
+          "maxInputTokens": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000000
+          },
+          "maxOutputTokens": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2000000
+          },
+          "maxRounds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 32
+          },
+          "requestTimeoutSeconds": {
+            "type": "integer",
+            "minimum": 5,
+            "maximum": 300
+          },
+          "leaseTtlSeconds": {
+            "type": "integer",
+            "minimum": 60,
+            "maximum": 3600
+          }
+        }
+      },
+      "Usage": {
+        "type": "object",
+        "required": [
+          "taskId",
+          "budget",
+          "calls"
+        ],
+        "properties": {
+          "taskId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "model": {
+            "type": "string",
+            "nullable": true
+          },
+          "leaseStatus": {
+            "type": "string"
+          },
+          "leaseExpiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "budget": {
+            "$ref": "#/components/schemas/Budget"
+          },
+          "calls": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Call"
+            }
+          }
+        }
+      },
+      "Budget": {
+        "type": "object",
+        "required": [
+          "maxInputTokens",
+          "maxOutputTokens",
+          "maxRounds",
+          "usedInputTokens",
+          "usedOutputTokens",
+          "usedRounds"
+        ],
+        "properties": {
+          "maxInputTokens": {
+            "type": "integer"
+          },
+          "maxOutputTokens": {
+            "type": "integer"
+          },
+          "maxRounds": {
+            "type": "integer"
+          },
+          "usedInputTokens": {
+            "type": "integer"
+          },
+          "usedOutputTokens": {
+            "type": "integer"
+          },
+          "usedRounds": {
+            "type": "integer"
+          }
+        }
+      },
+      "Call": {
+        "type": "object",
+        "required": [
+          "callId",
+          "stream",
+          "inputTokens",
+          "outputTokens",
+          "status",
+          "startedAt"
+        ],
+        "properties": {
+          "callId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "stream": {
+            "type": "boolean"
+          },
+          "inputTokens": {
+            "type": "integer"
+          },
+          "outputTokens": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string"
+          },
+          "errorCode": {
+            "type": "integer",
+            "nullable": true
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "finishedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        }
+      },
+      "ChatRequest": {
+        "type": "object",
+        "description": "OpenAI Chat Completions 兼容请求。model 必须与租约冻结值一致或省略。",
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "messages": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "stream": {
+            "type": "boolean"
+          },
+          "stream_options": {
+            "type": "object"
+          }
+        }
+      }
+    }
+  }
+}

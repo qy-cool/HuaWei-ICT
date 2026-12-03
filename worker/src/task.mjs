@@ -35,7 +35,8 @@ export async function runTask(policy, task, { token, signal, emit, approve, auth
       typeof task.prompt !== "string" || !task.prompt.trim() || Buffer.byteLength(task.prompt) > 32768) {
     throw new Error("task mode or prompt is outside local policy");
   }
-  if (!token) throw new Error("missing task-scoped model token");
+  const tokenValue = typeof token === "string" ? token : token?.token;
+  if (!tokenValue) throw new Error("missing task-scoped model token");
   signal.throwIfAborted();
   const ws = await openWorkspace(policy, task);
   try {
@@ -57,7 +58,11 @@ async function runSession(policy, task, mode, ws, {token, signal, emit, approve,
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: 32000, maxTokens: 4096
     }]
   });
-  await runtime.setRuntimeApiKey("enterprise", token);
+  const current = () => (typeof token === "string" ? token : token.token);
+  await runtime.setRuntimeApiKey("enterprise", current());
+  if (token && typeof token === "object") {
+    token.refresh = () => runtime.setRuntimeApiKey("enterprise", current());
+  }
   const pathSchema = { type: "string", enum: policy.files };
   const tools = [{
     name: "read_project_file", label: "读取项目文件",

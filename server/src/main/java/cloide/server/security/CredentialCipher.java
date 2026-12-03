@@ -32,6 +32,12 @@ public class CredentialCipher {
     /** 用户维度当前唯一支持的凭据类型：管理员个人 AI 服务商 API Key。 */
     private static final String USER_CREDENTIAL_TYPE_AI_API_KEY = "ai_api_key";
 
+    /** 项目维度 AAD：与用户/服务器/初始化令牌隔离，密文只能在其所属项目的编码网关场景下解密。 */
+    private static final String PROJECT_AAD_TEMPLATE = "cloide:project:%d:credential:%s";
+
+    /** 项目维度当前唯一支持的凭据类型：编码模型上游 API Key。 */
+    private static final String PROJECT_CREDENTIAL_TYPE_MODEL_API_KEY = "model_api_key";
+
     /**
      * 系统维度固定 AAD：首管理员一次性初始化令牌（批次 8）。
      * 与服务器/用户维度严格隔离——同一密文换上下文均无法解密；
@@ -212,6 +218,51 @@ public class CredentialCipher {
             throw new IllegalArgumentException("Credential envelope must not be blank");
         }
         return decryptWithAad(userAad(userId), envelope);
+    }
+
+    /**
+     * 使用随机 IV 和项目凭据上下文加密明文（编码模型上游 API Key），并生成 v1 信封。
+     *
+     * <p>AAD 与用户、服务器、初始化令牌维度严格隔离：同一密文换项目或换用途均无法解密。</p>
+     *
+     * @param projectId 正数项目 ID
+     * @param plaintext 非空凭据明文
+     * @return v1 格式密文信封
+     */
+    public String encryptForProject(Long projectId, String plaintext) {
+        validateProjectContext(projectId);
+        if (plaintext == null || plaintext.isBlank()) {
+            throw new IllegalArgumentException("Credential plaintext must not be blank");
+        }
+        return encryptWithAad(projectAad(projectId), plaintext);
+    }
+
+    /**
+     * 校验 v1 信封和项目凭据上下文后解密密文。
+     *
+     * @param projectId 正数项目 ID
+     * @param envelope v1 格式密文信封
+     * @return 凭据明文
+     */
+    public String decryptForProject(Long projectId, String envelope) {
+        validateProjectContext(projectId);
+        if (envelope == null || envelope.isBlank()) {
+            throw new IllegalArgumentException("Credential envelope must not be blank");
+        }
+        if (!envelope.startsWith(ENVELOPE_PREFIX)) {
+            throw new IllegalArgumentException("Credential envelope version is invalid");
+        }
+        return decryptWithAad(projectAad(projectId), envelope);
+    }
+
+    private String projectAad(Long projectId) {
+        return PROJECT_AAD_TEMPLATE.formatted(projectId, PROJECT_CREDENTIAL_TYPE_MODEL_API_KEY);
+    }
+
+    private void validateProjectContext(Long projectId) {
+        if (projectId == null || projectId <= 0) {
+            throw new IllegalArgumentException("Project ID must be greater than zero");
+        }
     }
 
     private String userAad(Long userId) {

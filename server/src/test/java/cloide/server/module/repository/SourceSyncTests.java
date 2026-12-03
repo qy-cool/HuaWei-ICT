@@ -71,6 +71,7 @@ class SourceSyncTests {
         new ResourceDatabasePopulator(
                 new ClassPathResource("db/migration/V44__project_github_repositories.sql"),
                 new ClassPathResource("db/migration/V51__repository_source_identity.sql"),
+                new ClassPathResource("db/migration/V59__repository_entry_origin.sql"),
                 new ClassPathResource("db/migration/V53__source_syncs.sql")).execute(db);
         // 受信 Git 出口：本地对象库充当企业 GitHub（同一 JGit fetch/bundle 代码路径）。
         // 初始分支与 GitHub 夹具一致为 main，快照 pin 的即 refs/heads/main。

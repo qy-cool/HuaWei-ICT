@@ -1315,7 +1315,8 @@
           "taskId": {
             "type": "string",
             "format": "uuid",
-            "nullable": true
+            "nullable": true,
+            "description": "经合并运行的 PR 反查的平台编码任务；PR 不是平台任务发起或没有合并运行时为 null"
           },
           "testStatus": {
             "type": "string",

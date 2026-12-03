@@ -51,3 +51,10 @@ python scripts/api-test/run-project-jobs-e2e.py --central CONTROL_SSH_ALIAS --wo
 在双机作业验收命令中添加 `--releases`，可同时测试签名静态制品的测试发布、同摘要生产提升、坏版本恢复和指定回滚。运行机还需 Python cryptography。
 
 工作区验收脚本 `run-workspace-e2e.py` 接收 `--central`、`--worker`、`--jar`、`--code-server`、`--guard` 和 `--browser-binary`。使用 code-server v4.145.2 官方 ARM64 tar 包、为运行机架构构建的 session-guard 与本机 Chromium/Edge。运行机需要 Python 3.11+、aiohttp、cryptography、Playwright 和 SSH，ARM 节点需要 Linux 非特权用户命名空间及 bubblewrap。每次测试会在两台机器创建并清理独立临时目录。
+
+## 云端点与对象存储自检脚本
+
+以下脚本只依赖 Python 3 标准库，凭据一律通过环境变量注入，不入库：
+
+- `verify-huawei-maas.py`：校验 OpenAI 兼容模型端点（如华为云 ModelArts Studio MaaS）的 HTTPS 连通性、非流式 JSON 结构化输出与流式 `stream_options.include_usage` 计量能力。无凭据时可运行 `python scripts/api-test/verify-huawei-maas.py --self-test` 执行本机回环自验。
+- `verify-obs-artifacts.py`：校验 S3 / 华为云 OBS 兼容对象存储的 AWS SigV4 `PUT → HEAD → GET → SHA-256 → DELETE` 闭环。无凭据时可运行 `python scripts/api-test/verify-obs-artifacts.py --self-test` 执行本机回环自验。
