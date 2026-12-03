@@ -3,6 +3,7 @@ package cloide.server.module.coding;
 import cloide.server.common.BusinessException;
 import cloide.server.common.ErrorCode;
 import cloide.server.module.project.service.ProjectAccess;
+import cloide.server.module.gateway.ModelGatewayService;
 import cloide.server.module.repository.SourceBaselineService;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -23,6 +24,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -36,6 +38,8 @@ public class CodingService {
     private final ObjectMapper json;
     private final Clock clock;
     private final SourceBaselineService baselines;
+    // 切片测试可能不装配网关；未装配时编码任务保持原有本地凭据行为。
+    private final ObjectProvider<ModelGatewayService> modelGateway;
     private static final String SELECT_TASK = """
             SELECT task_id,project_id,server_id,created_by,repository,base_sha,prompt,permission_mode,
                    plan_only,status,last_seq,approval_id,approval_decision,worker_id,snapshot_id
@@ -132,6 +136,7 @@ public class CodingService {
         if ("queued".equals(t.status()) || ACTIVE.contains(t.status())) {
             jdbc.update("UPDATE project_coding_tasks SET status=? WHERE task_id=?",
                     "queued".equals(t.status()) ? "cancelled" : "cancelling",t.taskId());
+            if (gateway() != null) gateway().revokeTask(t.taskId(), "cancelled");
         }
         return lookup(projectId,id,false).task();
     }
@@ -146,6 +151,7 @@ public class CodingService {
             """,Timestamp.from(now.minusSeconds(90)));
         jdbc.update("UPDATE project_coding_tasks SET status='cancelled' WHERE status='queued' AND created_at<?",
                 Timestamp.from(now.minus(Duration.ofMinutes(30))));
+        if (gateway() != null) gateway().expireStale();
     }
     @Transactional
     public Map<String,Object> poll(long node,CodingNodeController.Poll p) {
@@ -154,15 +160,15 @@ public class CodingService {
             Row row=nodeRow(node,p.taskId());
             Task t=row.task();
             if (!worker.equals(row.worker()) || t.projectId()!=p.projectId() || !t.repository().equals(p.repository())) throw conflict();
-            if (!ACTIVE.contains(t.status())) return Map.of("action","stop");
+            if (!ACTIVE.contains(t.status())) return withGateway(Map.of("action","stop"), t);
             boolean authorised=access.canRun(t.createdBy(),t.projectId(),node);
             jdbc.update("UPDATE project_coding_tasks SET last_seen=? WHERE task_id=?",Timestamp.from(clock.instant()),t.taskId());
             if (!authorised || "cancelling".equals(t.status())) {
                 jdbc.update("UPDATE project_coding_tasks SET status='cancelling' WHERE task_id=?",t.taskId());
-                return Map.of("action","cancel","revoked",!authorised,"lastSeq",t.lastSeq());
+                return withGateway(Map.of("action","cancel","revoked",!authorised,"lastSeq",t.lastSeq()), t);
             }
-            if (t.decision()!=null) return Map.of("action","decision","approvalId",t.approvalId(),"allow",t.decision());
-            return Map.of("action","continue");
+            if (t.decision()!=null) return withGateway(Map.of("action","decision","approvalId",t.approvalId(),"allow",t.decision()), t);
+            return withGateway(Map.of("action","continue"), t);
         }
         // 先恢复同进程已认领但响应丢失的派发。
         var active=rows("server_id=? AND project_id=? AND repository=? AND worker_id=? AND status='running' AND last_seq=0 LIMIT 1 FOR UPDATE",
@@ -173,12 +179,13 @@ public class CodingService {
         Task task=next.get(0).task();
         if (!access.canRun(task.createdBy(),task.projectId(),node)) {
             jdbc.update("UPDATE project_coding_tasks SET status='cancelled' WHERE task_id=?",task.taskId());
+            if (gateway() != null) gateway().revokeTask(task.taskId(), "lost_permission");
             return Map.of("action","idle");
         }
         jdbc.update("UPDATE project_coding_tasks SET status='running',worker_id=?,last_seen=? WHERE task_id=?",
                 worker,Timestamp.from(clock.instant()),task.taskId());
-        return Map.of("action","start","taskId",task.taskId(),"baseSha",task.baseSha(),"prompt",task.prompt(),
-                "mode",task.mode(),"plan",task.plan());
+        return withGateway(Map.of("action","start","taskId",task.taskId(),"baseSha",task.baseSha(),"prompt",task.prompt(),
+                "mode",task.mode(),"plan",task.plan()), task);
     }
 
     @Transactional
@@ -264,5 +271,13 @@ public class CodingService {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(value.getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException missingAlgorithm) { throw new IllegalStateException(missingAlgorithm); }
+    }
+
+    private ModelGatewayService gateway() {
+        return modelGateway == null ? null : modelGateway.getIfAvailable();
+    }
+    private Map<String,Object> withGateway(Map<String,Object> command, Task task) {
+        var gateway = gateway();
+        return gateway == null ? command : gateway.attach(command, task);
     }
 }

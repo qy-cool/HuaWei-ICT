@@ -15,7 +15,7 @@
 
 | 平台层 | 仓库默认/自建组件 | 可选托管或替换 | 当前状态 | 说明 |
 |---|---|---|---|---|
-| 模型服务 | OpenAI 兼容端点（`.env` 的 `AI_BASE_URL`，默认关闭）；Pi 编码任务可用回环或节点本地模型配置 | 任意兼容端点，包括但不限于华为云 MaaS | 未接入真实托管端点 | 填 `AI_ENABLED`、`AI_BASE_URL`、`AI_API_KEY`、`AI_MODEL`；项目级网关（B1）尚未交付 |
+| 模型服务 | OpenAI 兼容端点（`.env` 的 `AI_BASE_URL`，默认关闭）；Pi 编码任务可用回环或节点本地模型配置 | 任意兼容端点，包括但不限于华为云 MaaS | 未接入真实托管端点 | 运维问答仍填 `AI_ENABLED`、`AI_BASE_URL`、`AI_API_KEY`、`AI_MODEL`；编码任务的项目级网关见 B1，通过项目 API 配置，企业真实端点复验待做 |
 | 中控元数据库 | 自建 MySQL。Docker Compose 基线为 8.4 | 兼容的 MySQL 8.0+ 服务，包括但不限于 RDS for MySQL | 本地/Compose 按 8.4 使用；华为云 DevSpace 试验机实测为 8.0.37（高于 8.0，低于 Compose 8.4 基线） | 连接串走 `DB_HOST` 等；验收需 Flyway 全量迁移与相应 IT |
 | 缓存/多实例票据 | 自建 Redis。Compose 基线为 Redis 7，默认 `REDIS_ENABLED=false` | 兼容 Redis 服务，包括但不限于 DCS | 未接入托管实例。DevSpace 试验机曾部署 Redis 4.0.14，与 Compose 基线不同 | `REDIS_HOST` 指向目标实例后验证票据共享 |
 | 消息队列 | 自建 RabbitMQ。Compose 基线为 4.3 | 兼容 RabbitMQ 服务，包括但不限于 DMS | 未接入托管实例。DevSpace 试验机曾部署 RabbitMQ 3.9.10，与 Compose 基线不同 | 验证 Outbox 投递与补发 |
@@ -32,7 +32,7 @@
 - 作用：AI 编码任务（Pi Worker）与运维 AI 问答的推理后端。
 - 接入方式：`.env` 填 `AI_ENABLED=true`、`AI_BASE_URL`、`AI_API_KEY`、`AI_MODEL`；凭据只在部署环境注入。
 - 验收：编码任务端到端脚本在目标端点上复跑，记录模型名、用量与任务结果；运维问答（`AI_QA_ENABLED`）同样实测一轮。见[编码任务端到端验收](../logs/20261112-编码任务端到端验收.md)。
-- 后续：按[总体规划](../plans/20261112-企业自托管AI软件工程平台总体规划.md) B1 工作包演进为项目级模型网关（按项目配凭据、预算、超时）。
+- B1 项目级模型网关（按项目配凭据、预算、超时）已在中控落地，详见[网关笔记](../../.agents/notes/implemented/architecture/2026-12-01-coding-model-gateway.md)；企业端点复验仍待做。
 
 ### 3.2 中控元数据库
 

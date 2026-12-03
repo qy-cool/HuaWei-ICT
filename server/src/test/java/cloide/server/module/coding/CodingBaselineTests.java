@@ -49,7 +49,7 @@ class CodingBaselineTests {
         jdbc = new JdbcTemplate(db);
         tx = new TransactionTemplate(new DataSourceTransactionManager(db));
         service = new CodingService(jdbc, access, new ObjectMapper(), clock,
-                new SourceBaselineService(jdbc, access, new SourceSyncStore(jdbc)));
+                new SourceBaselineService(jdbc, access, new SourceSyncStore(jdbc)), null);
         when(access.principal()).thenReturn(new AuthenticatedUser(USER, "dev", "user", "approved", null, null));
         when(access.canRun(USER, PROJECT, NODE)).thenReturn(true);
         jdbc.update("""
