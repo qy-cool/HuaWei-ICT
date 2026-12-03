@@ -31,6 +31,7 @@ class ReleaseProvenanceTests {
         new ResourceDatabasePopulator(
                 new ClassPathResource("db/migration/V39__create_project_runs.sql"),
                 new ClassPathResource("db/migration/V42__project_artifacts_and_releases.sql"),
+                new ClassPathResource("db/migration/V44__project_github_repositories.sql"),
                 new ClassPathResource("db/migration/V50__artifact_build_origin.sql"),
                 new ClassPathResource("db/migration/V52__project_runs_sweep_index.sql"),
                 new ClassPathResource("db/migration/V54__snapshot_baselines.sql"),
@@ -116,7 +117,14 @@ class ReleaseProvenanceTests {
                 VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP(6),CURRENT_TIMESTAMP(6))
                 """, UUID.randomUUID().toString(), 1, 8, 1, 9, "a".repeat(40), 1, 1, "refs/heads/main", 11, "orders", 7,
                 "succeeded", UUID.randomUUID().toString(), job, snapshot);
+        String task = UUID.randomUUID().toString();
+        jdbc.update("""
+                INSERT INTO project_github_pulls
+                  (project_id,remote_id,task_id,pr_number,head_sha,base_sha,pr_state,remote_updated,requested_by)
+                VALUES (1,8,?,9,?,?,'merged','2026-12-01T10:00:00Z',7)
+                """, task, "c".repeat(40), "d".repeat(40));
         var view = provenance.read(1, release);
+        assertEquals(task, view.taskId());
         assertEquals("merge_build", view.source());
         assertEquals("a".repeat(40), view.mergeSha());
         assertEquals(8L, view.repositoryId());
