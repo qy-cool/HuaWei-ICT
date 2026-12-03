@@ -89,7 +89,7 @@ class SourceBaselineGateTests {
         var baselines = new SourceBaselineService(jdbc, access, new SourceSyncStore(jdbc));
         runs = new ProjectRunService(new ProjectRunStore(jdbc), access, baselines, clock,
                 new DefaultListableBeanFactory().getBeanProvider(RunWakeupEvents.class));
-        coding = new CodingService(jdbc, access, new ObjectMapper(), clock, baselines);
+        coding = new CodingService(jdbc, access, new ObjectMapper(), clock, baselines, null);
         workspaces = new WorkspaceService(jdbc, access, clock, "ide.example.test",
                 "https://console.example.test", KEY, false, baselines);
         tx = new TransactionTemplate(new DataSourceTransactionManager(db));

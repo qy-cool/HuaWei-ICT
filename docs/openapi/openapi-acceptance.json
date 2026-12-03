@@ -1,0 +1,777 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "项目需求企业签收 API",
+    "version": "1.0.0",
+    "description": "A5：以 A4 合并运行为锚点登记一次需求验收。中控汇总入口来源（模板新建/导入）、PR、编码任务与人工审批、合并 SHA、测试作业、制品与各环境发布；模型、用量、费用为申报值。签收时冻结证据并记录 SHA-256，之后不可改。"
+  },
+  "security": [
+    {
+      "bearerAuth": []
+    }
+  ],
+  "paths": {
+    "/api/projects/{projectId}/acceptance-records": {
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "listAcceptanceRecords",
+        "summary": "列出项目签收记录（项目成员可读，最多 100 条，新者在前）",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AcceptanceSummary"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份无效"
+          },
+          "403": {
+            "description": "权限不足或账号未审核（40300）"
+          },
+          "404": {
+            "description": "项目、记录或合并运行不可见（40400），不区分其他项目与不存在"
+          }
+        }
+      },
+      "post": {
+        "operationId": "createAcceptanceRecord",
+        "summary": "以合并运行为锚点登记一次需求验收（项目开发者及以上）",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptanceCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已登记或幂等重放",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/AcceptanceRecord"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份无效"
+          },
+          "403": {
+            "description": "权限不足或账号未审核（40300）"
+          },
+          "404": {
+            "description": "项目、记录或合并运行不可见（40400），不区分其他项目与不存在"
+          },
+          "400": {
+            "description": "参数无效，或费用与币种不成对（40002）"
+          },
+          "409": {
+            "description": "同键不同参数，或该合并运行已有签收记录（40900）"
+          }
+        }
+      }
+    },
+    "/api/projects/{projectId}/acceptance-records/{recordId}": {
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "recordId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getAcceptanceRecord",
+        "summary": "读取签收记录与证据（未签收时实时汇总，签收后返回冻结证据）",
+        "responses": {
+          "200": {
+            "description": "成功",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/AcceptanceRecord"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份无效"
+          },
+          "403": {
+            "description": "权限不足或账号未审核（40300）"
+          },
+          "404": {
+            "description": "项目、记录或合并运行不可见（40400），不区分其他项目与不存在"
+          }
+        }
+      }
+    },
+    "/api/projects/{projectId}/acceptance-records/{recordId}/sign-off": {
+      "parameters": [
+        {
+          "name": "projectId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        },
+        {
+          "name": "recordId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "post": {
+        "operationId": "signOffAcceptanceRecord",
+        "summary": "项目负责人或平台管理员签收或驳回（不得是登记人），同时冻结证据",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptanceSignOff"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "已签收，或同一签收人以相同结论重放",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "code",
+                    "message",
+                    "data"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "integer"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/AcceptanceRecord"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "身份无效"
+          },
+          "403": {
+            "description": "非负责人/管理员或账号未审核（40300），或签收人是登记人（40303）"
+          },
+          "404": {
+            "description": "项目、记录或合并运行不可见（40400），不区分其他项目与不存在"
+          },
+          "409": {
+            "description": "已由他人或以不同结论签收（40900）；阻塞证据缺失时不能签为 accepted（40915）"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "AcceptanceCreate": {
+        "type": "object",
+        "required": [
+          "requestId",
+          "mergeRunId",
+          "requirementTitle"
+        ],
+        "description": "登记一次需求验收。申报字段由登记人提供，中控不核实；费用与币种须同时出现或同时省略。同一登记人以相同 requestId 重放：参数一致返回原记录，否则 409。",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mergeRunId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "同项目的 A4 合并运行；一条合并运行至多一条签收记录"
+          },
+          "requirementTitle": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "requirementDetail": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 4000
+          },
+          "declaredModel": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[A-Za-z0-9._:/@+-]{1,128}$"
+          },
+          "declaredInputTokens": {
+            "type": "integer",
+            "nullable": true,
+            "format": "int64",
+            "minimum": 0
+          },
+          "declaredOutputTokens": {
+            "type": "integer",
+            "nullable": true,
+            "format": "int64",
+            "minimum": 0
+          },
+          "declaredCost": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "description": "最多 10 位整数、4 位小数"
+          },
+          "declaredCostCurrency": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[A-Z]{3}$"
+          },
+          "declaredCostBasis": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255,
+            "description": "实际计费或企业计价依据"
+          },
+          "manualInterventions": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 4000
+          }
+        }
+      },
+      "AcceptanceSignOff": {
+        "type": "object",
+        "required": [
+          "decision"
+        ],
+        "properties": {
+          "decision": {
+            "type": "string",
+            "enum": [
+              "accepted",
+              "rejected"
+            ]
+          },
+          "comment": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          }
+        }
+      },
+      "Declared": {
+        "type": "object",
+        "description": "登记人申报值，中控未核实。B1 统一模型出口落地前模型与用量只能申报。",
+        "properties": {
+          "model": {
+            "type": "string",
+            "nullable": true
+          },
+          "inputTokens": {
+            "type": "integer",
+            "nullable": true,
+            "format": "int64"
+          },
+          "outputTokens": {
+            "type": "integer",
+            "nullable": true,
+            "format": "int64"
+          },
+          "cost": {
+            "type": "number",
+            "nullable": true
+          },
+          "costCurrency": {
+            "type": "string",
+            "nullable": true
+          },
+          "costBasis": {
+            "type": "string",
+            "nullable": true
+          },
+          "manualInterventions": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "RepositoryEvidence": {
+        "type": "object",
+        "nullable": true,
+        "properties": {
+          "remoteId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "ownerName": {
+            "type": "string"
+          },
+          "repoName": {
+            "type": "string"
+          },
+          "bindingGeneration": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "templateFullName": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "PullEvidence": {
+        "type": "object",
+        "nullable": true,
+        "properties": {
+          "number": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "taskId": {
+            "type": "string"
+          },
+          "headSha": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "baseSha": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "closed",
+              "merged"
+            ]
+          },
+          "requestedBy": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "Approval": {
+        "type": "object",
+        "properties": {
+          "approvalId": {
+            "type": "string"
+          },
+          "actorId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "allowed": {
+            "type": "boolean"
+          },
+          "decidedAt": {
+            "type": "string"
+          }
+        }
+      },
+      "TaskEvidence": {
+        "type": "object",
+        "nullable": true,
+        "properties": {
+          "taskId": {
+            "type": "string"
+          },
+          "createdBy": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "status": {
+            "type": "string"
+          },
+          "permissionMode": {
+            "type": "string"
+          },
+          "approvals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Approval"
+            }
+          }
+        }
+      },
+      "MergeEvidence": {
+        "type": "object",
+        "nullable": true,
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "status": {
+            "type": "string"
+          },
+          "mergeSha": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[0-9a-f]{40}$"
+          },
+          "snapshotId": {
+            "type": "string",
+            "nullable": true
+          },
+          "jobId": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "JobEvidence": {
+        "type": "object",
+        "nullable": true,
+        "properties": {
+          "jobId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "exitCode": {
+            "type": "integer",
+            "nullable": true
+          },
+          "commitSha": {
+            "type": "string"
+          }
+        }
+      },
+      "ArtifactEvidence": {
+        "type": "object",
+        "properties": {
+          "artifactId": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "commitSha": {
+            "type": "string"
+          },
+          "sourceNodeId": {
+            "type": "integer",
+            "nullable": true,
+            "format": "int64"
+          }
+        }
+      },
+      "ReleaseEvidence": {
+        "type": "object",
+        "properties": {
+          "releaseId": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string",
+            "enum": [
+              "dev",
+              "test",
+              "prod"
+            ]
+          },
+          "service": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "artifactId": {
+            "type": "string"
+          }
+        }
+      },
+      "AcceptanceEvidence": {
+        "type": "object",
+        "description": "中控按库内事实汇总；未签收时为实时值，签收后为冻结值。任一环节缺失只列入 gaps。",
+        "required": [
+          "entryMode",
+          "artifacts",
+          "releases",
+          "gaps"
+        ],
+        "properties": {
+          "entryMode": {
+            "type": "string",
+            "enum": [
+              "template",
+              "import",
+              "unknown"
+            ],
+            "description": "unknown 表示 V59 之前的历史绑定代次"
+          },
+          "repository": {
+            "$ref": "#/components/schemas/RepositoryEvidence"
+          },
+          "pull": {
+            "$ref": "#/components/schemas/PullEvidence"
+          },
+          "codingTask": {
+            "$ref": "#/components/schemas/TaskEvidence"
+          },
+          "mergeRun": {
+            "$ref": "#/components/schemas/MergeEvidence"
+          },
+          "job": {
+            "$ref": "#/components/schemas/JobEvidence"
+          },
+          "artifacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtifactEvidence"
+            }
+          },
+          "releases": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseEvidence"
+            }
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "merge_sha_unconfirmed",
+                "job_missing",
+                "job_not_succeeded",
+                "artifact_missing",
+                "artifact_commit_mismatch",
+                "coding_task_missing",
+                "approval_missing",
+                "test_release_missing",
+                "prod_release_missing",
+                "declared_model_missing",
+                "declared_cost_missing"
+              ]
+            },
+            "description": "前五项阻塞签为 accepted"
+          }
+        }
+      },
+      "AcceptanceSummary": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "mergeRunId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "requirementTitle": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "accepted",
+              "rejected"
+            ]
+          },
+          "createdBy": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "signedBy": {
+            "type": "integer",
+            "nullable": true,
+            "format": "int64"
+          },
+          "signedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        }
+      },
+      "AcceptanceRecord": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "projectId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "requestId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "createdBy": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "mergeRunId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "requirementTitle": {
+            "type": "string"
+          },
+          "requirementDetail": {
+            "type": "string",
+            "nullable": true
+          },
+          "declared": {
+            "$ref": "#/components/schemas/Declared"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "accepted",
+              "rejected"
+            ]
+          },
+          "signedBy": {
+            "type": "integer",
+            "nullable": true,
+            "format": "int64"
+          },
+          "signedAt": {
+            "type": "string",
+            "nullable": true,
+            "description": "UTC，无时区后缀"
+          },
+          "signComment": {
+            "type": "string",
+            "nullable": true
+          },
+          "evidenceFrozen": {
+            "type": "boolean"
+          },
+          "evidenceSha256": {
+            "type": "string",
+            "nullable": true,
+            "description": "签收时冻结证据 JSON（库内存储原文）的 SHA-256"
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/AcceptanceEvidence"
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "UTC，无时区后缀"
+          }
+        }
+      }
+    }
+  }
+}

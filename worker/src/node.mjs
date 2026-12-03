@@ -47,7 +47,7 @@ export async function serve(config, signal, { intervalMs = 1500 } = {}) {
   async function handle(task) {
     const ctl=new AbortController();
     const taskSignal=AbortSignal.any([signal,ctl.signal,AbortSignal.timeout(15*60*1000)]);
-    let waiting, text="",done=false,revoked=false,lastAck=0,pending=[],bytes=0;
+    let waiting, text="",done=false,revoked=false,lastAck=0,pending=[],bytes=0,currentPolicy,currentCreds;
     const enqueue=event=>{
       if (revoked) return;
       if (event.type==="text") {
@@ -62,6 +62,21 @@ export async function serve(config, signal, { intervalMs = 1500 } = {}) {
     function flushText() {
       while(text.length) {pending.push({type:"text",text:text.slice(0,8000)});text=text.slice(8000);}
     }
+    function applyGateway(policy, command, creds) {
+      const pointer = command.modelProxyUrl;
+      if (typeof command.modelToken !== "string" || !command.modelToken || typeof pointer !== "string" || !pointer) return;
+      // 相对路径按中控 origin 解析，使节点不必再持有上游模型密钥。
+      const resolved = /^https?:\/\//i.test(pointer) ? pointer.replace(/\/$/, "") : new URL(pointer, base).href.replace(/\/$/, "");
+      creds.token = command.modelToken;
+      policy.modelUrl = resolved;
+      if (typeof command.model === "string" && command.model) policy.model = command.model;
+      if (Array.isArray(command.files)) {
+        const allowed = new Set(command.files);
+        policy.files = policy.files.filter(f => allowed.has(f));
+        if (Array.isArray(policy.confirmFiles)) policy.confirmFiles = policy.confirmFiles.filter(f => allowed.has(f));
+      }
+      creds.refresh?.();
+    }
     function apply(command) {
       if (command.action==="cancel" || command.action==="stop") {
         if (command.revoked && !revoked) {
@@ -69,10 +84,12 @@ export async function serve(config, signal, { intervalMs = 1500 } = {}) {
         }
         ctl.abort();
       } else if(command.action==="decision" && command.approvalId===waiting?.id) {
+        if (currentPolicy) applyGateway(currentPolicy, command, currentCreds || {});
         if (!command.allow) enqueue({type:"declined",approvalId:command.approvalId});
         waiting.finish(command.allow===true);
-      }
-      else if(command.action!=="continue" && command.action!=="decision") ctl.abort();
+      } else if(command.action==="continue" || command.action==="decision") {
+        if (currentPolicy) applyGateway(currentPolicy, command, currentCreds || {});
+      } else ctl.abort();
     }
     async function authorize() {
       taskSignal.throwIfAborted();
@@ -95,9 +112,14 @@ export async function serve(config, signal, { intervalMs = 1500 } = {}) {
       try {
         const policy=JSON.parse(await readFile(config.policyFile,"utf8"));
         validatePolicy(policy);
+        const creds={token:(await readFile(config.modelTokenFile,"utf8")).trim()};
+        applyGateway(policy,task,creds);
+        validatePolicy(policy);
+        currentPolicy=policy;
+        currentCreds=creds;
         await authorize();
         const result=await runTask(policy,{...task,type:"start"},{
-          token:(await readFile(config.modelTokenFile,"utf8")).trim(),signal:taskSignal,emit:enqueue,approve,authorize
+          token:creds,signal:taskSignal,emit:enqueue,approve,authorize
         });
         status=result.status;
         if(!revoked) enqueue({type:"patch",text:await readFile(result.patchPath,"utf8")});

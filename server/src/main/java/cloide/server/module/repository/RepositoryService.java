@@ -84,10 +84,13 @@ public class RepositoryService {
                         VALUES (?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE remote_id=remote_id
                         """,project,id,ownerName,repoName,defaultBranch,app.installation(),access.principal().id());
                 try {
+                    // A5：新代次记下入口来源；模板新建另记模板全名与创建幂等键，供签收证据区分两种入口。
                     jdbc.update("""
-                            INSERT INTO project_repository_bindings(project_id,remote_id,owner_name,repo_name,default_branch,installation_id,generation,active,linked_by)
-                            SELECT ?,?,?,?,?,?,COALESCE(MAX(generation),0)+1,1,? FROM project_repository_bindings WHERE remote_id=?
-                            """,project,id,ownerName,repoName,defaultBranch,app.installation(),access.principal().id(),id);
+                            INSERT INTO project_repository_bindings(project_id,remote_id,owner_name,repo_name,default_branch,installation_id,generation,active,linked_by,
+                              entry_mode,template_full_name,creation_request_id)
+                            SELECT ?,?,?,?,?,?,COALESCE(MAX(generation),0)+1,1,?,?,?,? FROM project_repository_bindings WHERE remote_id=?
+                            """,project,id,ownerName,repoName,defaultBranch,app.installation(),access.principal().id(),
+                            create?"template":"import",create?app.template():null,create?newRequest.toString():null,id);
                 } catch (org.springframework.dao.DuplicateKeyException e) {
                     // 并发首绑：另一方已建立同代次活动绑定；归属一致按幂等成功收敛，否则拒绝。
                     var winner=activeBinding(project,id);

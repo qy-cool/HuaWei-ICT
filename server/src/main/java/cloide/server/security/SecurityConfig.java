@@ -113,6 +113,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/source-agent/syncs/*/grant").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/source-agent/syncs/*/content").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/coding-agent/poll", "/api/coding-agent/events").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/model-gateway/v1/chat/completions").permitAll()
                         // 两个内网网关接口独立校验部署密钥及目标工作区；浏览器 JWT 仅在管理台使用。
                         .requestMatchers(HttpMethod.POST, "/api/workspace-gateway/session").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/workspace-gateway/authorize").permitAll()
