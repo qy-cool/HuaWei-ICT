@@ -6,7 +6,7 @@
 
 | 文件 | 作用 |
 |---|---|
-| `orders-tasks.json` | 基于 `examples/orders` 编写的 8 条评测任务（覆盖 T1 业务功能、T2 边界与并发、T3 缓存一致性、T4 消息幂等），全部引用仓库真实存在的文件路径 |
+| `orders-tasks.json` | 基于 `examples/orders` 编写的 8 条**提案样例任务**（覆盖 T1 业务功能、T2 边界与并发、T3 缓存一致性、T4 消息幂等；不预设正式任务规模，最终增删与定稿待队长确认），全部引用仓库真实存在的文件路径 |
 | `seed_orders_data.py` | 固定种子（默认 `20261202`）合成订单与事件夹具生成器；100% 本地合成，无外部语料授权问题 |
 | `run-ai-coding-eval.py` | 评测执行器：支持 `dry-run` 回环演练（仅验证脚本与报告链路，不产出真实 AI 结论）与 `live` 真实中控端点采集，按[可量化效果](../../docs/competition/可量化效果.md)第 3 节模板生成 Markdown 报告 |
 | `test_eval_suite.py` | 零外网 Python `unittest` 校验：核验所有任务目标文件存在、合成数据确定性、回环运行与报告生成 |
