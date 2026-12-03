@@ -89,6 +89,11 @@ public class ReleaseProvenanceService {
                     if (snapshotId == null) {
                         snapshotId = run.get().snapshotId();
                     }
+                    // A5：经合并运行的 PR 反查平台编码任务（即需求来源）；PR 不是平台任务发起的则保持为空。
+                    taskId = jdbc.query("""
+                            SELECT task_id FROM project_github_pulls WHERE project_id=? AND remote_id=? AND pr_number=?
+                            """, (rs, i) -> rs.getString("task_id"), projectId, repositoryId, pullNumber)
+                            .stream().findFirst().orElse(null);
                 }
             }
         }
