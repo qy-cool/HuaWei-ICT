@@ -86,7 +86,7 @@ class ProjectPermissionMatrixTests {
         provenance = new ReleaseProvenanceService(fx.jdbc, access, factory.getBeanProvider(MergeBuildService.class));
         workspaces = new WorkspaceService(fx.jdbc, access, clock, "ide.example.test",
                 "https://console.example.test", KEY, false, baselines);
-        coding = new CodingService(fx.jdbc, access, new ObjectMapper(), clock, baselines);
+        coding = new CodingService(fx.jdbc, access, new ObjectMapper(), clock, baselines, null);
         repositories = new RepositoryService(fx.jdbc, access, mock(GitHubApp.class), null, null, new ObjectMapper(), tx);
         acceptance = new AcceptanceService(fx.jdbc, access, new ObjectMapper(), clock);
         login(ADMIN);

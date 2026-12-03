@@ -194,3 +194,37 @@ test("outbound coding node claims a scoped task, awaits its bound decision and r
   assert.match(log.find(e=>e.type==="patch").text,/\+remote/);
   assert.equal(await readFile(path.join(policy.repository,"notes.txt"),"utf8"),"developer uncommitted\n");
 });
+
+test("coding node uses a control-plane model proxy token instead of the local model credential", {timeout:30000}, async t => {
+  const {policy,task}=await fixture(t);
+  const seen=[];
+  policy.modelUrl="http://127.0.0.1/v1";
+  const modelUrl=await endpoint(t,(_n,body,res,req)=>{
+    seen.push(req.headers.authorization);
+    assert.notEqual(req.headers.authorization,"Bearer model-proof");
+    reply(res);
+  });
+  const root=path.dirname(policy.repository);
+  const config={serverId:4,projectId:2,repository:"orders",
+    policyFile:path.join(root,"policy.json"),nodeTokenFile:path.join(root,"node.token"),modelTokenFile:path.join(root,"model.token")};
+  await Promise.all([writeFile(config.policyFile,JSON.stringify(policy)),writeFile(config.nodeTokenFile,"node-proof"),writeFile(config.modelTokenFile,"model-proof")]);
+  const ctl=new AbortController();
+  let assigned=false;
+  const control=await endpoint(t,(_n,body,res,req)=>{
+    let data;
+    if(req.url.endsWith("/poll")) {
+      if(!body.taskId && !assigned) {
+        assigned=true;
+        data={action:"start",...task,modelProxyUrl:modelUrl,modelToken:"gateway-lease",model:"test-chat",files:["notes.txt"]};
+      } else data={action:"continue"};
+    } else {
+      data=body.seq;
+      if(body.event?.type==="finished") res.once("finish",()=>ctl.abort());
+    }
+    res.writeHead(200,{"content-type":"application/json"});res.end(JSON.stringify({code:0,data}));
+  });
+  config.controlUrl=new URL(control).origin;
+  await serve(config,AbortSignal.any([ctl.signal,AbortSignal.timeout(18000)]),{intervalMs:20});
+  assert.ok(seen.length>0);
+  assert.ok(seen.every(value=>value==="Bearer gateway-lease"));
+});

@@ -23,6 +23,10 @@ public enum ErrorCode {
     TERMINAL_ACCESS_DENIED(40302, "terminal access denied", HttpStatus.FORBIDDEN),
     // A5 企业签收：登记人不能签收自己登记的记录（职责分离）。
     ACCEPTANCE_SELF_SIGN_OFF(40303, "acceptance sign-off requires a reviewer other than the recorder", HttpStatus.FORBIDDEN),
+    // B1 编码模型网关：任务租约令牌无效、过期、已吊销或无权使用。
+    MODEL_GATEWAY_TOKEN_INVALID(40101, "model gateway token invalid", HttpStatus.UNAUTHORIZED),
+    // B1：请求试图改写租约冻结的模型标识。
+    MODEL_GATEWAY_MODEL_FORBIDDEN(40304, "model gateway request cannot change the leased model", HttpStatus.FORBIDDEN),
     RESOURCE_NOT_FOUND(40400, "resource not found", HttpStatus.NOT_FOUND),
     TERMINAL_SESSION_NOT_FOUND(40403, "terminal session not found", HttpStatus.NOT_FOUND),
     RESOURCE_CONFLICT(40900, "resource conflict", HttpStatus.CONFLICT),
@@ -41,6 +45,8 @@ public enum ErrorCode {
     LOGIN_RATE_LIMIT_REACHED(42905, "login rate limit reached", HttpStatus.TOO_MANY_REQUESTS),
     AI_RATE_LIMIT_REACHED(42906, "AI rate limit reached", HttpStatus.TOO_MANY_REQUESTS),
     COMMAND_RATE_LIMIT_REACHED(42907, "command rate limit reached", HttpStatus.TOO_MANY_REQUESTS),
+    // B1：任务累计输入/输出 token 或轮次已用尽，拒绝再向上游发请求。
+    MODEL_GATEWAY_BUDGET_EXHAUSTED(42908, "model gateway task budget exhausted", HttpStatus.TOO_MANY_REQUESTS),
     INTERNAL_SERVER_ERROR(50000, "internal server error", HttpStatus.INTERNAL_SERVER_ERROR),
     DATABASE_ERROR(50001, "database error", HttpStatus.INTERNAL_SERVER_ERROR),
     SSH_CONNECTION_FAILED(50002, "ssh connection failed", HttpStatus.BAD_GATEWAY),
@@ -79,6 +85,8 @@ public enum ErrorCode {
     MIDDLEWARE_CAPABILITY_MISSING(40914, "target node does not support middleware.ops.v1", HttpStatus.CONFLICT),
     // A5 企业签收：合并 SHA、成功测试作业或对应制品等阻塞证据缺失时不能签为通过。
     ACCEPTANCE_EVIDENCE_INCOMPLETE(40915, "acceptance evidence is incomplete", HttpStatus.CONFLICT),
+    // B1：项目未配置或已关闭模型网关，或策略版本乐观锁/幂等参数冲突。
+    MODEL_GATEWAY_CONFLICT(40916, "model gateway configuration conflict", HttpStatus.CONFLICT),
     COMMAND_EXECUTION_TIMEOUT(50402, "command execution timeout", HttpStatus.GATEWAY_TIMEOUT);
 
     private final int code;

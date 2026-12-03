@@ -65,6 +65,7 @@
 | V58 | project_merge_build_policies、project_merge_runs | 合并后重测策略历史与按 PR、代次、策略版本唯一的合并运行 |
 | V59 | project_repository_bindings 的入口来源列 | 每个绑定代次记模板新建或导入、模板全名与创建幂等键；V59 前的代次为空 |
 | V60 | project_acceptance_records | 需求级企业签收：以合并运行为锚点，签收时冻结证据 JSON 与 SHA-256，之后不可改 |
+| V61 | project_model_gateways / leases / calls | B1 项目编码模型网关、任务租约与调用账本。API Key 仅存项目维度密文 |
 
 ## 3. 关键约束与幂等
 
